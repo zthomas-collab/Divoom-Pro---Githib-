@@ -138,6 +138,12 @@ class Audio:
             return numpy.concatenate(chunks) if chunks else numpy.zeros(0, "float32")
         return await self._on_thread(stop)
 
+    def so_far(self):
+        """What has been recorded up to now."""
+        import numpy
+        chunks = list(self._chunks)
+        return numpy.concatenate(chunks) if chunks else numpy.zeros(0, "float32")
+
     async def play(self, samples, rate, wanted):
         """Play to the end, or until stop_playing()."""
         import numpy
@@ -210,6 +216,14 @@ class Transcriber:
             parts, _ = self._model.transcribe(samples, language="en", beam_size=5, vad_filter=True,
                                               condition_on_previous_text=False)
             return " ".join(p.text.strip() for p in parts).strip()
+
+
+def speech_end(samples):
+    """Seconds from the start to the end of the last speech, or None if nobody has spoken."""
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+    parts = get_speech_timestamps(samples, VadOptions(min_speech_duration_ms=200, min_silence_duration_ms=300,
+                                                      speech_pad_ms=0))
+    return parts[-1]["end"] / RATE if parts else None
 
 
 # ---- text to speech ----

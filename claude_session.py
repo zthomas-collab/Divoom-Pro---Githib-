@@ -109,7 +109,7 @@ class Session:
             system_prompt={"type": "preset", "preset": "claude_code", "append": INSTRUCTIONS},
             hooks={"PreToolUse": [HookMatcher(hooks=[self._gate], timeout=3600, on_failure="block")]},
             can_use_tool=self._permission,
-            env={"DITOO_TRAY_QUIET": "1"},  # our own hooks must not fight over Jarvis
+            env={"DITOO_TRAY_QUIET": "1"},  # our own hooks must not fight over the buddy
         ))
         await client.connect()
         self._client, self._folder = client, folder

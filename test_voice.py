@@ -48,6 +48,9 @@ class Audio:
         self.recording = False
         return self.samples
 
+    def so_far(self):
+        return self.samples
+
     async def play(self, *_):
         if self.broken:
             raise v.VoiceError("Speaker isn't connected.")
@@ -190,6 +193,57 @@ async def main():
     await x.press()
     await x.stop()
     assert x.state == "idle" and not x.audio.recording and not x.session.sent
+
+    # the Ditoo's button: starts, waits while someone speaks, and stops by itself afterwards
+    x = make()
+    x.speech_end = lambda _: 0.9  # spoke until just now
+    await x.tap()
+    await asyncio.sleep(0.6)
+    assert x.state == "listening", "cut off mid-sentence"
+    x.audio.samples = numpy.full(3 * v.RATE, 0.2, "float32")  # two seconds of quiet since
+    await until(lambda: x.messages)
+    await x._turn
+    assert x.messages[-1]["text"] == "Full answer"
+
+    # nobody speaks: it gives up; a pause before the first word is fine
+    x = make()
+    x.speech_end, x.transcriber.text = (lambda _: None), ""
+    x.audio.samples = numpy.full(3 * v.RATE, 0.2, "float32")
+    await x.tap()
+    await asyncio.sleep(0.6)
+    assert x.state == "listening"
+    x.audio.samples = numpy.full(9 * v.RATE, 0.2, "float32")
+    await until(lambda: x.state == "idle")
+    assert "words" in x.error and not x.session.sent
+
+    # tapping twice also stops, and the first tap's watcher leaves the next recording alone
+    x = make()
+    x.speech_end = lambda _: -9.0
+    await x.tap()
+    await x.tap()
+    await x._turn
+    await x.press()
+    await asyncio.sleep(0.6)
+    assert x.state == "listening"
+    await x.stop()
+
+    # the button never answers an approval
+    x = make()
+    x.session.tool = "Bash"
+    await talk(x)
+    await until(lambda: x.approval)
+    await x.tap()
+    assert x.approval and not x.audio.recording
+    x.decide(x.approval["id"], True)
+    await x._turn
+    assert x.moment[0] == "heart"
+
+    # not set up: the window comes up to say why
+    x = make(folder="")
+    shown = []
+    x.on_ask = lambda: shown.append(1)
+    await x.tap()
+    assert shown and "folder" in x.error
 
 asyncio.run(main())
 print("ok")

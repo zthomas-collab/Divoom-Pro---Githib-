@@ -15,7 +15,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 
 [Tasks]
 Name: "startup"; Description: "Start with Windows"
-Name: "hooks"; Description: "Make Jarvis react to Claude Code (edits your Claude Code settings)"
+Name: "hooks"; Description: "Make the buddy react to Claude Code (edits your Claude Code settings)"
 
 [Files]
 Source: "dist\DitooTray\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion

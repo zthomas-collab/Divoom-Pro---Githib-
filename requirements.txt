@@ -7,6 +7,8 @@ faster-whisper>=1.2,<2
 huggingface-hub
 numpy
 sounddevice>=0.5
+winrt-Windows.Media
+winrt-Windows.Media.Playback
 winrt-Windows.Media.SpeechSynthesis
 winrt-Windows.Storage.Streams
 pyinstaller

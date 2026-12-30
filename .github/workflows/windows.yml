@@ -23,13 +23,14 @@ jobs:
           npm install -g @anthropic-ai/claude-code
       - name: Test and build the installer
         run: .\build.ps1
-      - name: Speech and Claude Code in the packaged app
+      - name: Speech, media keys and Claude Code in the packaged app
         run: |
           Start-Process dist\DitooTray\DitooTray.exe --self-test -Wait
           $r = Get-Content $env:LOCALAPPDATA\DitooTray\self-test.json -Raw
           $r
           $r = $r | ConvertFrom-Json
           if ($r.speech -notmatch "(?i)run the tests") { throw "speech round trip failed" }
+          if ($r.button.heard -notcontains "playpause" -or -not $r.button.controls) { throw "media keys were not heard" }
           if ($r.claude -notmatch "signed in") { throw "Claude Code was not reached" }
       - name: Open the dashboard in the packaged app
         if: success() || failure()

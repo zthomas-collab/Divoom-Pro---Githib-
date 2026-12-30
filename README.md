@@ -3,10 +3,10 @@
 A Windows taskbar app and dashboard for the Divoom Ditoo Pro: Claude on its 16x16 screen, and Claude Code by voice through its speaker and microphone.
 
 - **Claude usage meter:** the Claude starburst, with your 5-hour or weekly usage around the edge.
-- **Jarvis:** a capybara who reacts to Claude Code: he looks around while it works, smiles when it finishes and blinks `!` when it needs you.
+- **Buddies:** pick one of 12 characters, such as Jarvis the capybara, a cat or a robot. It looks around while Claude Code works, celebrates when it finishes, flashes `!` when it needs you, and falls asleep when nothing happens.
 - **Clock:** the device's own clock.
 - **Dashboard:** shows whether the screen and sound are connected, what went wrong and how to fix it, and a connection history.
-- **Voice:** hold the key or Ctrl+Alt+J, talk to Claude Code, and hear the answer.
+- **Voice:** tap a button on the Ditoo, or hold Ctrl+Alt+J, talk to Claude Code, and hear the answer.
 
 ## Install
 
@@ -20,15 +20,27 @@ Turn the Ditoo on and close the Divoom phone app. You don't need to pair it in W
 2. Download the speech model (480 MB, once). Your speech is turned into text on your PC and is never saved or uploaded; the text goes to Claude.
 3. Choose the project folder Claude should work in. Pick one you trust, because that project's Claude Code settings are used.
 
-Hold to talk, let go to send. Jarvis says a short summary and the full answer appears in the dashboard.
+Hold to talk, let go to send. Your buddy says a short summary and the full answer appears in the dashboard.
 
 Claude can read files in that folder freely. Anything else, such as editing a file or running a command, waits for you to click **Allow once**. Saying "yes" never approves anything.
 
 Voice uses your own Claude Code login and counts toward the same usage limits. It is a separate conversation from any Claude Code window you have open. It understands English, and needs the native Claude Code (`claude.exe`), not the older npm one.
 
+### The button on the Ditoo
+
+Under **Talk button on the Ditoo**, press **Choose button**, then press the button you want twice. From then on, tap it and speak; it stops by itself when you do. A tap never answers an approval.
+
+If the button reaches your PC as a media key, your keyboard's play/pause, next and previous keys stop controlling music while it is set. Some buttons only work inside the Ditoo and can't be used.
+
+## Your own buddies
+
+**Add from folder** takes a character pack in the format of [Claude's Hardware Buddy](https://github.com/anthropics/claude-desktop-buddy#gif-pets): a `manifest.json` and GIFs for `sleep`, `idle`, `busy`, `attention`, `celebrate`, `dizzy` and `heart`. Only `idle` is required. `listen` and `talk` are optional extras for voice. Pictures are shrunk to 16x16, so bold shapes work best.
+
+This uses the format only. The Ditoo doesn't appear in Claude's own Hardware Buddy window.
+
 ## Claude Code reactions
 
-The usage meter and Jarvis's reactions need [Claude Code](https://claude.com/claude-code). Turning reactions on adds four hooks to `~/.claude/settings.json` (a backup is kept); uninstalling removes them.
+The usage meter and the buddy's reactions need [Claude Code](https://claude.com/claude-code). Turning reactions on adds four hooks to `~/.claude/settings.json` (a backup is kept); uninstalling removes them.
 
 Tested on a Ditoo Pro with Windows 11, including the Ditoo's own microphone.
 
