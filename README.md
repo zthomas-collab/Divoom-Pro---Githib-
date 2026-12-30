@@ -39,3 +39,7 @@ The device acknowledges each command with a `0x33` reply quoting the packet numb
 ## Credits
 
 The frame formats follow [divoom-ble-web](https://github.com/alikendir0/divoom-ble-web) and [ditoo-clawdmeter](https://github.com/ismkdc/ditoo-clawdmeter), both MIT licensed. See [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## License
+
+[MIT](LICENSE)
