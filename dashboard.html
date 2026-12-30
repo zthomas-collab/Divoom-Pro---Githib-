@@ -110,7 +110,7 @@ button:disabled { cursor: default; } .plain:disabled, .primary:disabled, .key:di
         <button class="key" data-mode="meter">Meter</button>
         <button class="key" data-mode="jarvis">Buddy</button>
         <button class="key" data-mode="clock">Clock</button>
-        <button class="key talk" id="talk"><span id="talkText">Hold to talk</span><small id="talkHint"></small><i id="level"></i></button>
+        <button class="key talk" id="talk"><span id="talkText">Talk</span><small id="talkHint"></small><i id="level"></i></button>
       </div>
     </div>
     <section class="buddies"><h2 id="buddyTitle">Buddy</h2><div id="buddies" role="group" aria-labelledby="buddyTitle"></div>
@@ -130,26 +130,29 @@ button:disabled { cursor: default; } .plain:disabled, .primary:disabled, .key:di
     <details><summary>Settings</summary>
       <label>Meter shows <select id="window"><option value="session">5-hour usage</option><option value="week">weekly usage</option></select></label>
       <label><input type="checkbox" id="hooks"> Buddy reacts to Claude Code</label>
+      <label><input type="checkbox" id="followUp"> Listen again after each answer</label>
       <label><input type="checkbox" id="startup"> Start with Windows</label>
     </details>
   </aside>
   <main class="main">
     <div class="top"><h1 id="title">Set up voice</h1>
-      <button class="plain" id="help" aria-expanded="false" aria-controls="guide">How to use</button><button class="plain" id="folder">Change folder</button><button class="plain" id="fresh">New conversation</button>
+      <button class="plain" id="help" aria-expanded="false" aria-controls="guide">How to use</button><button class="plain" id="folder">Change folder</button><button class="plain" id="askEdits" title="All edits are allowed in this conversation">Ask about edits again</button><button class="plain" id="fresh">New conversation</button>
       <button class="plain" id="stop">Stop</button></div>
     <section class="setup" id="setup"><ol id="steps"></ol></section>
     <section class="guide" id="guide" tabindex="0" aria-label="How to use" hidden>
       <h2>Talk to Claude</h2>
       <ol>
-        <li>Hold the orange key<span id="guideHotkey"></span>.</li>
-        <li>Say what you want, like “run the tests” or “what does this project do?”</li>
-        <li>Let go. Claude works in your project folder, then your Ditoo says a short answer. The full answer is written here.</li>
+        <li>Tap the orange key<span id="guideHotkey"></span>.</li>
+        <li>Wait for <b>Listening</b>, or for your buddy's sides to turn blue. A Bluetooth microphone needs a moment to start.</li>
+        <li>Say what you want, like “run the tests” or “what does this project do?” It stops by itself when you do.</li>
+        <li>Claude works in your project folder, then your Ditoo says a short answer. The full answer is written here.</li>
       </ol>
-      <p>Hold the key while it's speaking to interrupt. Press <b>Stop</b> to cancel. Press <b>New conversation</b> when you change topic. Voice understands English.</p>
+      <p>You can also hold the key while you speak and let go when you're done, which suits long requests and noisy rooms. Tap it while it's speaking to interrupt. Press <b>Stop</b> to cancel. Press <b>New conversation</b> when you change topic. Voice understands English.</p>
+      <p>To keep a conversation going without tapping, turn on <b>Listen again after each answer</b> under Settings. If you say nothing for a few seconds, it stops listening.</p>
 
       <h2>Talk with the sun key on the Ditoo</h2>
       <ol>
-        <li>Tap the sun key once. Your buddy's sides turn blue.</li>
+        <li>Tap the sun key once and wait for your buddy's sides to turn blue.</li>
         <li>Say what you want. It stops by itself when you do.</li>
       </ol>
       <p>The light may flash for a moment, because that is what the key normally does. While the sun key is your talk button, it can't switch the Ditoo to its light.</p>
@@ -157,13 +160,14 @@ button:disabled { cursor: default; } .plain:disabled, .primary:disabled, .key:di
 
       <h2>When Claude needs your OK</h2>
       <p>Claude can read files in your project folder by itself. For anything else, such as changing a file or running a command, it stops and shows you exactly what it wants to do. Click <b>Allow once</b> or <b>Don't allow</b>. Your voice and the Ditoo's button can never approve anything.</p>
+      <p>When it wants to change a file, you can also click <b>Allow all edits in this conversation</b>. It then changes files in your project folder without asking, and lists each one here. Commands still ask, and so do files outside the folder and names that start with a dot, such as <code>.env</code>. Press <b>Ask about edits again</b> or start a new conversation to turn it off.</p>
 
       <h2>What your buddy is telling you</h2>
       <dl>
-        <div><dt>Looking around</dt><dd>Claude is working.</dd></div>
+        <div><dt>Looking around</dt><dd>Claude is working, or the microphone is starting.</dd></div>
         <div><dt>Flashing !</dt><dd>Claude needs you.</dd></div>
         <div><dt>Celebrating</dt><dd>Claude Code finished.</dd></div>
-        <div><dt>Blue at the sides</dt><dd>It's listening to you.</dd></div>
+        <div><dt>Blue at the sides</dt><dd>It's listening to you. Speak now.</dd></div>
         <div><dt>Heart</dt><dd>You approved something quickly.</dd></div>
         <div><dt>Dizzy</dt><dd>Something went wrong with voice. The reason is shown in this window.</dd></div>
         <div><dt>Asleep</dt><dd>Nothing has happened for 30 minutes.</dd></div>
@@ -189,7 +193,7 @@ button:disabled { cursor: default; } .plain:disabled, .primary:disabled, .key:di
     <section class="log" id="log" aria-live="polite" tabindex="0" aria-label="Conversation"></section>
     <p class="error" id="error" role="alert"></p>
     <section class="ask" id="ask" role="alertdialog" aria-labelledby="askTitle" hidden><h2 id="askTitle"></h2><pre id="askDetail" tabindex="0"></pre>
-      <div class="row"><button class="primary" id="allow">Allow once</button><button class="plain" id="deny">Don't allow</button></div></section>
+      <div class="row"><button class="primary" id="allow">Allow once</button><button class="plain" id="allowEdits">Allow all edits in this conversation</button><button class="plain" id="deny">Don't allow</button></div></section>
   </main>
 </div>
 <script>
@@ -294,8 +298,8 @@ function drawButton(s) {
 }
 
 let guide = false;  // the directions are open
-const TALK = { idle: "Hold to talk", listening: "Listening", transcribing: "Writing it down", thinking: "Claude is working",
-  asking: "Needs your OK", speaking: "Hold to interrupt" };
+const TALK = { idle: "Talk", opening: "One moment...", listening: "Listening", transcribing: "Writing it down", thinking: "Claude is working",
+  asking: "Needs your OK", speaking: "Tap to interrupt" };
 
 function draw(s) {
   const v = s.voice || { state: "idle", messages: [], approval: null, error: "Voice couldn't start. The log has the details.", level: 0 };
@@ -320,13 +324,15 @@ function draw(s) {
   })));
   when("window", s.settings.window, w => $("window").value = w);
   when("hooks", s.hooks, h => $("hooks").checked = h);
+  when("followUp", s.settings.follow_up, f => $("followUp").checked = f);
   when("startup", s.startup, h => $("startup").checked = h);
 
-  $("talk").disabled = !ready || !["idle", "listening", "speaking"].includes(v.state);
+  $("talk").disabled = !ready || !["idle", "opening", "listening", "speaking"].includes(v.state);
   $("talk").classList.toggle("on", v.state === "listening");
   $("talkText").textContent = TALK[v.state];
   $("talkHint").textContent = !ready ? "Finish setup first" : v.state === "listening" ? (v.handsFree ? "Stops when you do" : "Let go when you're done")
-    : v.state === "idle" ? (s.hotkey ? `or hold ${s.hotkey}` : "Ctrl+Alt+J is used by another app") : "";
+    : v.state === "opening" ? "The microphone is starting"
+    : v.state === "idle" ? (s.hotkey ? `Tap or hold, here or ${s.hotkey}` : "Tap or hold. Ctrl+Alt+J is used by another app") : "";
   $("level").style.transform = `scaleX(${v.state === "listening" ? Math.min(1, v.level * 2) : 0})`;
 
   $("setup").hidden = guide || ready;
@@ -339,12 +345,13 @@ function draw(s) {
   $("title").title = guide ? "" : s.settings.folder;
   $("folder").hidden = guide || !ready;
   $("folder").disabled = v.state !== "idle";
+  $("askEdits").hidden = guide || !ready || !v.editsAllowed;
   $("fresh").hidden = guide || !ready || !v.messages.length;
   $("stop").hidden = v.state === "idle";
   when("steps", todo, drawSteps);
   when("messages", v.messages, list => {
     $("log").replaceChildren(...(list.length ? list.map(m => make("div", m.text, m.who))
-      : [make("div", "Hold the key and say what you want, like “run the tests” or “what does this project do?”", "note")]));
+      : [make("div", "Tap the orange key and say what you want, like “run the tests” or “what does this project do?”", "note")]));
     $("log").scrollTop = $("log").scrollHeight;
   });
   $("error").textContent = v.error;
@@ -355,28 +362,33 @@ function draw(s) {
     $("askTitle").textContent = a.title + "?";
     $("askDetail").textContent = a.detail;
     $("askDetail").scrollTop = 0;
-    $("allow").dataset.id = $("deny").dataset.id = a.id;
+    $("allowEdits").hidden = !a.edits;
+    $("allow").dataset.id = $("allowEdits").dataset.id = $("deny").dataset.id = a.id;
     // a click meant for the previous question must not answer this one
-    $("allow").disabled = true;
-    setTimeout(() => $("allow").disabled = false, 600);
+    $("allow").disabled = $("allowEdits").disabled = true;
+    setTimeout(() => $("allow").disabled = $("allowEdits").disabled = false, 600);
   });
 }
 
 for (const [id, method] of Object.entries({ reconnect: "reconnect", testScreen: "test_screen", testVoice: "test_voice",
-  refresh: "refresh_devices", bluetooth: "open_bluetooth", addBuddy: "add_buddy", learnButton: "learn_button", forgetButton: "forget_button", sunButton: "use_sun", folder: "pick_folder", fresh: "new_conversation", stop: "stop" }))
+  refresh: "refresh_devices", bluetooth: "open_bluetooth", addBuddy: "add_buddy", learnButton: "learn_button", forgetButton: "forget_button", sunButton: "use_sun", folder: "pick_folder", askEdits: "ask_about_edits", fresh: "new_conversation", stop: "stop" }))
   $(id).onclick = () => api()[method]();
 document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => api().choose("mode", b.dataset.mode));
 for (const id of ["input", "output", "window"]) $(id).onchange = e => api().choose(id, e.target.value);
 $("help").onclick = async () => { guide = !guide; draw(await api().state()); if (guide) $("guide").scrollTop = 0; };
 $("hooks").onchange = () => api().toggle_hooks();
+$("followUp").onchange = e => api().choose("follow_up", e.target.checked);
 $("startup").onchange = () => api().toggle_startup();
 $("allow").onclick = e => api().decide(+e.target.dataset.id, true);
+$("allowEdits").onclick = e => api().decide(+e.target.dataset.id, true, true);
 $("deny").onclick = e => api().decide(+e.target.dataset.id, false);
 
 const talk = $("talk");
-let held = false;
-const down = () => { if (!held && !talk.disabled) { held = true; api().talk_down(); } };
-const up = () => { if (held) { held = false; api().talk_up(); } };
+let held = false, sent = Promise.resolve();
+// each call runs on its own thread, so a quick tap's up must wait for its down
+const send = method => { sent = sent.then(() => api()[method]()).catch(console.error); };
+const down = () => { if (!held && !talk.disabled) { held = true; send("talk_down"); } };
+const up = () => { if (held) { held = false; send("talk_up"); } };
 talk.onpointerdown = e => { if (e.button === 0) { talk.setPointerCapture(e.pointerId); down(); } };
 talk.onpointerup = talk.onpointercancel = talk.onlostpointercapture = up;
 talk.onkeydown = e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); down(); } };

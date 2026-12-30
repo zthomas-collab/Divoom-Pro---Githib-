@@ -37,7 +37,7 @@ NOTIFY = "49535343-1e4d-4bd9-ba61-23c647249616"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 REFRESH_S = 300
 DEFAULTS = {"mode": "meter", "window": "session", "folder": "", "input": "", "output": "",
-            "buddy": "capybara", "talk_button": SUN}
+            "follow_up": False, "buddy": "capybara", "talk_button": SUN}
 CLOCK = bytes([0, 1, 0, 1, 0, 0, 0, 255, 255, 255])
 
 LOGO = [
@@ -78,7 +78,7 @@ def voice_mood(assistant, now):
     passing, began = assistant.moment
     if passing == "heart" and now - began < 2 or passing == "dizzy" and now - began < 4 and assistant.state == "idle":
         return passing
-    return {"listening": "listen", "transcribing": "busy", "thinking": "busy",
+    return {"opening": "busy", "listening": "listen", "transcribing": "busy", "thinking": "busy",
             "asking": "attention", "speaking": "talk"}.get(assistant.state)
 
 

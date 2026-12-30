@@ -3,12 +3,14 @@ import asyncio
 import io
 import re
 import threading
+import time
 import wave
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 RATE = 16000  # what Whisper expects
 MAX_SECONDS = 60
+FIRST_SOUND = 5  # seconds a Bluetooth microphone may take to come alive
 AUTO = ""  # setting value: prefer the Ditoo, else the Windows default
 MODEL_REPO = "Systran/faster-whisper-small.en"
 MODEL_FILES = ["config.json", "preprocessor_config.json", "model.bin", "tokenizer.json", "vocabulary.*"]
@@ -118,6 +120,7 @@ class Audio:
         return {kind: list(names) for kind, names in table.items()}
 
     async def start_recording(self, wanted):
+        """Returns once sound is arriving; whatever is said before that is lost."""
         def start():
             self._close("_recording")
             self._chunks = chunks = []
@@ -128,6 +131,12 @@ class Audio:
                 self.level = min(1.0, float(abs(data).max()))
             self._recording = self._open("input", wanted, samplerate=RATE, blocksize=RATE // 20, callback=heard)
         await self._on_thread(start)
+        give_up = time.monotonic() + FIRST_SOUND
+        while not self._chunks:
+            if time.monotonic() > give_up:
+                await self.stop_recording()
+                raise VoiceError("The microphone opened but sent no sound. Reconnect it, or choose another one.")
+            await asyncio.sleep(0.02)
 
     async def stop_recording(self):
         def stop():
@@ -208,11 +217,19 @@ class Transcriber:
                              "and try again; it picks up where it stopped.") from e
         self._done.touch()
 
+    def _load(self):
+        if self._model is None:
+            from faster_whisper import WhisperModel
+            self._model = WhisperModel(str(self.folder), device="cpu", compute_type="int8")
+
+    def warm(self):
+        """Load the model ahead of the first use, which otherwise waits for it."""
+        with self._lock:
+            self._load()
+
     def transcribe(self, samples):
         with self._lock:
-            if self._model is None:
-                from faster_whisper import WhisperModel
-                self._model = WhisperModel(str(self.folder), device="cpu", compute_type="int8")
+            self._load()
             parts, _ = self._model.transcribe(samples, language="en", beam_size=5, vad_filter=True,
                                               condition_on_previous_text=False)
             return " ".join(p.text.strip() for p in parts).strip()

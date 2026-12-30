@@ -1,4 +1,4 @@
-"""Ctrl+Alt+J anywhere in Windows: held to talk."""
+"""Ctrl+Alt+J anywhere in Windows: tap or hold to talk."""
 import ctypes
 import logging
 import threading

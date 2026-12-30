@@ -55,7 +55,7 @@ class Api:
                 "learning": app.button.learning, "prompt": app.button.prompt},
             "voice": voice and {
                 "state": voice.state, "messages": voice.messages, "approval": voice.approval,
-                "error": voice.error, "handsFree": bool(voice._hands_free), "level": voice.audio.level},
+                "error": voice.error, "editsAllowed": voice.edits_allowed, "handsFree": bool(voice._hands_free), "level": voice.audio.level},
         }
 
     def refresh_devices(self):
@@ -76,7 +76,7 @@ class Api:
         os.startfile("ms-settings:bluetooth")
 
     def choose(self, key, value):
-        allowed = {"mode": ("meter", "jarvis", "clock"), "window": ("session", "week"),
+        allowed = {"mode": ("meter", "jarvis", "clock"), "window": ("session", "week"), "follow_up": (True, False),
                    "input": ["", *self._devices["input"]], "output": ["", *self._devices["output"]]}
         if value in allowed.get(key, ()):
             self._app.set(key, value)
@@ -132,6 +132,7 @@ class Api:
         folder = self._dashboard.ask_folder(self._app.settings["folder"])
         if folder:
             self._app.set("folder", folder)
+            self.ask_about_edits()  # a new folder is a new conversation for Claude
 
     def download_model(self):
         if self._downloading:
@@ -161,10 +162,10 @@ class Api:
         await voice.audio.play(samples, rate, self._app.settings["output"])
 
     def talk_down(self):
-        self._run(self._app.assistant.press())
+        self._run(self._app.assistant.key_down())
 
     def talk_up(self):
-        self._run(self._app.assistant.release())
+        self._run(self._app.assistant.key_up())
 
     def stop(self):
         self._run(self._app.assistant.stop())
@@ -172,8 +173,11 @@ class Api:
     def new_conversation(self):
         self._run(self._app.assistant.new_conversation())
 
-    def decide(self, question, approved):
-        self._app.loop.call_soon_threadsafe(self._app.assistant.decide, question, approved)
+    def decide(self, question, approved, all_edits=False):
+        self._app.loop.call_soon_threadsafe(self._app.assistant.decide, question, approved, all_edits)
+
+    def ask_about_edits(self):
+        self._app.loop.call_soon_threadsafe(self._app.assistant.ask_about_edits)
 
 
 class Dashboard:
