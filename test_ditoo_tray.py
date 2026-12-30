@@ -34,6 +34,7 @@ def talking(state, moment=("", 0.0)):
 
 assert t.voice_mood(talking("idle"), 100) is None and t.voice_mood(talking("listening"), 100) == "listen"
 assert t.voice_mood(talking("idle", ("dizzy", 99)), 100) == "dizzy" and t.voice_mood(talking("idle", ("dizzy", 9)), 100) is None
+assert t.voice_mood(talking("opening"), 100) == "busy"  # blue sides must mean "speak now"
 assert t.voice_mood(talking("listening", ("dizzy", 99)), 100) == "listen"
 assert len(t.test_pattern()) == 256 and len(set(t.test_pattern())) == 4
 assert "Bluetooth is off" in t.explain(OSError("The device is not ready for use"))

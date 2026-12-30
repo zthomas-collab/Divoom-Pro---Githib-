@@ -6,7 +6,7 @@ A Windows taskbar app and dashboard for the Divoom Ditoo Pro: Claude on its 16x1
 - **Buddies:** pick one of 12 characters, such as Jarvis the capybara, a cat or a robot. It looks around while Claude Code works, celebrates when it finishes, flashes `!` when it needs you, and falls asleep when nothing happens.
 - **Clock:** the device's own clock.
 - **Dashboard:** shows whether the screen and sound are connected, what went wrong and how to fix it, and a connection history.
-- **Voice:** tap a button on the Ditoo, or hold Ctrl+Alt+J, talk to Claude Code, and hear the answer.
+- **Voice:** tap a button on the Ditoo, the orange key or Ctrl+Alt+J, talk to Claude Code, and hear the answer.
 
 ## Install
 
@@ -20,9 +20,11 @@ Turn the Ditoo on and close the Divoom phone app. You don't need to pair it in W
 2. Download the speech model (480 MB, once). Your speech is turned into text on your PC and is never saved or uploaded; the text goes to Claude.
 3. Choose the project folder Claude should work in. Pick one you trust, because that project's Claude Code settings are used.
 
-Hold to talk, let go to send. Your buddy says a short summary and the full answer appears in the dashboard.
+Tap to talk; it stops by itself when you do. Or hold the key and let go to send. Wait for **Listening**, or for the buddy's sides to turn blue, before you speak: a Bluetooth microphone needs a moment to start. Your buddy says a short summary and the full answer appears in the dashboard.
 
 Claude can read files in that folder freely. Anything else, such as editing a file or running a command, waits for you to click **Allow once**. Saying "yes" never approves anything.
+
+To keep talking without tapping, turn on **Listen again after each answer** under Settings. The microphone then opens after every answer and closes after 8 seconds of silence.
 
 Voice uses your own Claude Code login and counts toward the same usage limits. It is a separate conversation from any Claude Code window you have open. It understands English, and needs the native Claude Code (`claude.exe`), not the older npm one.
 

@@ -39,9 +39,10 @@ speech = numpy.full(v.RATE, 0.2, "float32")
 class Audio:
     def __init__(self):
         self.samples, self.played, self.broken, self.recording = speech, 0, False, False
+        self.delay = 0.01
 
     async def start_recording(self, _):
-        await asyncio.sleep(0.01)
+        await asyncio.sleep(self.delay)
         self.recording = True
 
     async def stop_recording(self):
@@ -62,6 +63,11 @@ class Audio:
 
 class Heard:
     ready = True
+    warmed = 0
+
+    def warm(self):
+        self.warmed += 1
+
     text = "run the tests"
 
     def transcribe(self, _):
@@ -76,6 +82,11 @@ class Session:
 
     def __init__(self):
         self.sent, self.halt = [], asyncio.Event()
+
+    warmed = None
+
+    async def warm(self, folder):
+        self.warmed = folder
 
     async def send(self, folder, text):
         self.sent.append((folder, text))
@@ -128,7 +139,7 @@ async def main():
     assert not x.audio.recording and x.session.sent
 
     # nothing said, silence, or no words: nothing is sent, and the reason shows
-    for samples, text, reason in ((speech[:100], "x", "Hold"), (speech * 0, "x", "silence"), (speech, "", "words")):
+    for samples, text, reason in ((speech[:100], "x", "short"), (speech * 0, "x", "silence"), (speech, "", "words")):
         x = make()
         x.audio.samples, x.transcriber.text = samples, text
         await talk(x)
@@ -244,6 +255,119 @@ async def main():
     x.on_ask = lambda: shown.append(1)
     await x.tap()
     assert shown and "folder" in x.error
+
+    # "listening" only once the microphone really is: words said before that are lost
+    x = make()
+    x.audio.delay = 0.1
+    opening = asyncio.ensure_future(x.press())
+    await asyncio.sleep(0.03)
+    assert x.state == "opening" and not x.audio.recording
+    await opening
+    assert x.state == "listening"
+    # what the answer needs loads while the user is still talking
+    await until(lambda: x.transcriber.warmed and x.session.warmed == "/p")
+    await x.stop()
+
+    # Stop while the microphone is opening
+    x = make()
+    opening = asyncio.ensure_future(x.press())
+    await asyncio.sleep(0)
+    await x.stop()
+    await opening
+    assert x.state == "idle" and not x.audio.recording
+
+    # the talk key: a quick tap listens until the speaker stops, however slowly the microphone opens
+    x = make()
+    x.audio.delay, x.speech_end = 0.6, lambda _: 0.9
+    await asyncio.gather(x.key_down(), x.key_up())
+    await asyncio.sleep(0.5)
+    assert x.state == "listening" and x._hands_free, "a tap was treated as a hold"
+    # ...or until a second tap
+    await x.key_down()
+    await x.key_up()
+    await x._turn
+    assert x.session.sent
+
+    # holding it ends on release
+    x = make()
+    await x.key_down()
+    await asyncio.sleep(a.TAP + 0.05)
+    await x.key_up()
+    await x._turn
+    assert x.session.sent and not x._hands_free
+
+    # holding it while it already listens by itself: pauses no longer end the request, letting go does
+    x = make()
+    x.speech_end = lambda _: 0.0
+    await x.tap()
+    await x.key_down()
+    x.audio.samples = numpy.full(3 * v.RATE, 0.2, "float32")
+    await asyncio.sleep(0.6)
+    assert x.state == "listening", "cut off while the key was held"
+    await x.key_up()
+    await x._turn
+    assert x.session.sent
+
+    # the shortcut works from any window, so a problem brings ours up
+    x = make(folder="")
+    shown = []
+    x.on_ask = lambda: shown.append(1)
+    await x.key_down()
+    await x.key_up()
+    assert shown and x.state == "idle"
+
+    # hands-free problems are also said aloud; with a held key they are only shown
+    for hands_free in (True, False):
+        x = make()
+        x.transcriber.text = ""
+        await (x.tap() if hands_free else x.press())
+        await x.release()
+        await x._turn
+        assert "words" in x.error and x.audio.played == hands_free and x.state == "idle"
+
+    # keep listening after an answer, only if asked to, and give up quietly when nobody speaks
+    x = make()
+    await talk(x)
+    await x._turn
+    await asyncio.sleep(0.05)
+    assert x.state == "idle" and not x.audio.recording
+    x = make(follow_up=True)
+    x.speech_end = lambda _: None
+    await talk(x)
+    await until(lambda: x.state == "listening" and x._hands_free)
+    x.audio.samples = numpy.full(9 * v.RATE, 0.2, "float32")
+    await until(lambda: x.state == "idle")
+    await asyncio.sleep(0.05)
+    assert not x.error and not x.audio.recording and len(x.session.sent) == 1 and x.audio.played == 1
+    # Stop means stop
+    x = make(follow_up=True)
+    x.transcriber.text = "forever"
+    await talk(x)
+    await until(lambda: x.session.sent)
+    await x.stop()
+    await asyncio.sleep(0.05)
+    assert x.state == "idle" and not x.audio.recording
+
+    # a microphone that opens but never delivers sound is reported, not listened to
+    dead, live = v.Audio(), v.Audio()
+    v.FIRST_SOUND = 0.1
+
+    class Stream:
+        def close(self, **_):
+            pass
+    dead._open = lambda *_, **__: Stream()
+    try:
+        await dead.start_recording("")
+        raise SystemExit("a dead microphone was accepted")
+    except v.VoiceError as e:
+        assert "sound" in str(e) and dead._recording is None
+
+    def opens(*_, callback, **__):
+        callback(numpy.full((800, 1), 0.1, "float32"), 800, None, None)
+        return Stream()
+    live._open = opens
+    await live.start_recording("")
+    assert len(live.so_far()) == 800
 
 asyncio.run(main())
 print("ok")

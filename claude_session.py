@@ -1,4 +1,5 @@
 """One Claude Code session, in a folder the user chose, driven by voice."""
+import asyncio
 import json
 import os
 import shutil
@@ -54,6 +55,15 @@ def describe(tool, data):
     return f"Use {tool}" + (f" on {path}" if path else ""), json.dumps(data, indent=2, ensure_ascii=False)
 
 
+ALOUD = {"Bash": "run a command", "PowerShell": "run a command", "Write": "write a file", "Edit": "edit a file",
+         "WebFetch": "open a web page", "WebSearch": "search the web"}
+
+
+def aloud(tool):
+    """What the action is, in words that can be spoken; the card has the details."""
+    return ALOUD.get(tool, "use a tool")
+
+
 def _hide_consoles():
     """Without this, starting claude.exe from a windowed app flashes a console window."""
     if sys.platform != "win32":
@@ -77,6 +87,7 @@ class Session:
         self.model = model
         self._client = None
         self._folder = None
+        self._connecting = asyncio.Lock()  # warm() and send() must not start two
 
     async def _gate(self, data, _id, _context):
         """Runs before every tool, whatever the settings files allow."""
@@ -96,7 +107,16 @@ class Session:
             return PermissionResultAllow()
         return PermissionResultDeny(message="The user said no.")
 
+    async def warm(self, folder):
+        """Start Claude Code ahead of the first question. Sends nothing, so it uses nothing."""
+        if folder and os.path.isdir(folder):
+            await self._connect(folder)
+
     async def _connect(self, folder):
+        async with self._connecting:
+            await self._start(folder)
+
+    async def _start(self, folder):
         from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient, HookMatcher
         if self._client and self._folder == folder:
             return

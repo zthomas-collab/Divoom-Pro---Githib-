@@ -76,7 +76,7 @@ class Api:
         os.startfile("ms-settings:bluetooth")
 
     def choose(self, key, value):
-        allowed = {"mode": ("meter", "jarvis", "clock"), "window": ("session", "week"),
+        allowed = {"mode": ("meter", "jarvis", "clock"), "window": ("session", "week"), "follow_up": (True, False),
                    "input": ["", *self._devices["input"]], "output": ["", *self._devices["output"]]}
         if value in allowed.get(key, ()):
             self._app.set(key, value)
@@ -161,10 +161,10 @@ class Api:
         await voice.audio.play(samples, rate, self._app.settings["output"])
 
     def talk_down(self):
-        self._run(self._app.assistant.press())
+        self._run(self._app.assistant.key_down())
 
     def talk_up(self):
-        self._run(self._app.assistant.release())
+        self._run(self._app.assistant.key_up())
 
     def stop(self):
         self._run(self._app.assistant.stop())
