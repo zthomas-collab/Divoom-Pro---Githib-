@@ -1,8 +1,10 @@
-"""Taskbar app for a Divoom Ditoo Pro: Claude usage meter, Jarvis or clock over Bluetooth LE.
+"""Taskbar app for a Divoom Ditoo Pro: Claude usage meter, Jarvis or clock over Bluetooth LE,
+with a dashboard and push-to-talk Claude Code.
 
 Frame formats follow github.com/alikendir0/divoom-ble-web and github.com/ismkdc/ditoo-clawdmeter (both MIT).
 """
 import asyncio
+import collections
 import ctypes
 import itertools
 import json
@@ -31,6 +33,8 @@ WRITE = "49535343-8841-43f4-a8d4-ecbe34729bb3"
 NOTIFY = "49535343-1e4d-4bd9-ba61-23c647249616"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 REFRESH_S = 300
+DEFAULTS = {"mode": "meter", "window": "session", "folder": "", "input": "", "output": ""}
+CLOCK = bytes([0, 1, 0, 1, 0, 0, 0, 255, 255, 255])
 
 LOGO = [
     "....#..#..", ".#..#..#..", "..#.#.#..#", "...####.#.", "########..",
@@ -65,6 +69,8 @@ POSES = {
     "look_left": {6: ".bbb......bb..b.", 7: ".bbb......bb..b."},
     "look_right": {6: ".b..bb......bbb.", 7: ".b..bb......bbb."},
     "happy": {6: ".b..b......b..b.", 7: ".b.b.b....b.b.b."},
+    "listen": {1: ".b...b....b...b.", 2: "b.b..bbbbbb..b.b", 6: ".b.yy......yy.b.", 7: ".b.yy......yy.b."},
+    "talk": {11: ".b..bbb..bbb..b.", 12: ".b....yyyy....b.", 13: "..b...yyyy...b.."},
     "alert": {0: "...............y", 1: ".....b....b....y", 3: "..bbb......bbb.y"},
 }
 
@@ -96,6 +102,30 @@ def pose_for(state, age, now):
     if state == "done" and age < 8:
         return "happy"
     return "idle"
+
+
+def voice_pose(state, now):
+    """Which pose to show while a voice conversation is running; None when it isn't."""
+    beat = int(now * 2) % 2  # the screen loop runs twice a second
+    return {"listening": "listen", "transcribing": ("look_left", "look_right")[int(now) % 2],
+            "thinking": ("look_left", "look_right")[int(now) % 2],
+            "asking": ("alert", "idle")[beat], "speaking": ("talk", "idle")[beat]}.get(state)
+
+
+def test_pattern():
+    """Four solid quarters: easy to recognise, and it shows every colour channel."""
+    colors = [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 255)]
+    return [colors[(y // 8) * 2 + x // 8] for y in range(16) for x in range(16)]
+
+
+def explain(error):
+    """What went wrong with the Bluetooth link, and what to do about it."""
+    text = str(error).lower()
+    if any(s in text for s in ("not ready for use", "turned off", "powered off", "no bluetooth adapter", "radio")):
+        return "Bluetooth is off on this PC. Turn it on and the Ditoo will reconnect by itself."
+    if isinstance(error, (asyncio.TimeoutError, TimeoutError)):
+        return "The Ditoo stopped answering. Move it closer, or turn it off and on."
+    return "The Bluetooth link dropped. Close the Divoom phone app if it's open; only one app can connect at a time."
 
 
 def read_state():
@@ -148,9 +178,9 @@ def read_usage():
 
 class App:
     def __init__(self):
-        self.settings = {"mode": "meter", "window": "session"}
+        self.settings = dict(DEFAULTS)
         try:
-            self.settings.update(json.loads(SETTINGS.read_text()))
+            self.settings.update(json.loads(SETTINGS.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             pass
         self.status = "Searching for Ditoo"
@@ -159,6 +189,17 @@ class App:
         self.number = int(time.time())  # packet numbers must not repeat across restarts
         self.acks = {}
         self.loop = self.icon = None
+        self.connected = False
+        self.problem = ""
+        self.history = collections.deque(maxlen=50)  # (time, text), newest first
+        self.pixels = None  # what the panel shows, when it is a picture
+        self.reading = None  # the running usage request
+        self.test_until = 0.0
+        self.test_result = ""
+        self.retry = None  # set to reconnect now
+        self.assistant = None
+        self.window = None  # the dashboard
+        self.started = threading.Event()  # the loop is running and the assistant exists
 
     # ---- Bluetooth (runs in its own thread) ----
     def set_status(self, text):
@@ -166,6 +207,10 @@ class App:
         if self.icon:
             self.icon.title = f"Ditoo: {text}"[:120]
             self.icon.update_menu()
+
+    def note(self, text):
+        if not self.history or self.history[0][1] != text:
+            self.history.appendleft((time.time(), text))
 
     def on_notify(self, _char, data):
         # reply: 01 LEN 04 33 55 NUMBER(4) ...  is the acknowledgement
@@ -186,55 +231,112 @@ class App:
     async def screen(self):
         """What should be on the panel now: (command, payload, menu label)."""
         mode = self.settings["mode"]
+        pose = voice_pose(self.assistant.state, time.time()) if self.assistant else None
+        if time.monotonic() < self.test_until:
+            return self.picture(test_pattern(), "Testing the screen")
+        if pose:
+            return self.picture(jarvis(pose), f"Jarvis: {self.assistant.state}")
         if mode == "clock":
-            return 0x45, bytes([0, 1, 0, 1, 0, 0, 0, 255, 255, 255]), "Clock"
+            self.pixels = None
+            return 0x45, CLOCK, "Clock"
         if mode == "jarvis":
             state, age = read_state()
-            return 0x44, image_payload(jarvis(pose_for(state, age, time.time()))), "Jarvis"
-        if time.monotonic() - self.usage_at >= REFRESH_S:
-            self.usage_at = time.monotonic()  # also spaces out retries after a failure
-            try:
-                self.usage = await asyncio.to_thread(read_usage)
-            except Exception:
-                logging.exception("could not read usage")
+            return self.picture(jarvis(pose_for(state, age, time.time())), "Jarvis")
+        if time.monotonic() - self.usage_at >= REFRESH_S and not self.reading:
+            self.reading = asyncio.create_task(self.refresh_usage())
         window = self.settings["window"]
         if window not in self.usage:
-            return None, b"", "Connected, usage unavailable"
+            return None, b"", "Reading usage" if self.reading else "Connected, usage unavailable"
         label = "5-hour" if window == "session" else "Weekly"
-        return 0x44, image_payload(meter(self.usage[window])), f"{label} {self.usage[window]:.0f}%"
+        return self.picture(meter(self.usage[window]), f"{label} {self.usage[window]:.0f}%")
+
+    def picture(self, pixels, label):
+        self.pixels = pixels
+        return 0x44, image_payload(pixels), label
+
+    async def refresh_usage(self):
+        """In the background, because it takes seconds and Jarvis must keep moving."""
+        try:
+            self.usage = await asyncio.to_thread(read_usage)
+        except Exception:
+            logging.exception("could not read usage")
+        finally:
+            self.usage_at = time.monotonic()  # also spaces out retries after a failure
+            self.reading = None
 
     async def run(self):
         self.loop = asyncio.get_running_loop()
+        self.retry = asyncio.Event()
+        try:
+            self.assistant = make_assistant(self.settings)
+        except Exception:
+            logging.exception("voice is unavailable")  # the screen must work without it
+        self.started.set()
         while True:
+            self.retry.clear()
             try:
                 self.set_status("Searching for Ditoo")
                 device = await BleakScanner.find_device_by_filter(
                     lambda d, a: "ditoo" in (a.local_name or d.name or "").lower()
                     and "audio" not in (a.local_name or d.name or "").lower(), timeout=10)
                 if device:
-                    async with BleakClient(device, timeout=20) as client:
-                        await client.start_notify(NOTIFY, self.on_notify)
-                        shown, sent_at = None, 0.0
-                        while client.is_connected:
-                            cmd, payload, label = await self.screen()
-                            # resend now and then in case the device's own buttons changed the screen
-                            if cmd and ((cmd, payload) != shown or time.monotonic() - sent_at >= REFRESH_S):
-                                await self.send(client, cmd, payload)
-                                shown, sent_at = (cmd, payload), time.monotonic()
-                            if label != self.status:
-                                self.set_status(label)
-                            await asyncio.sleep(0.5)
-            except Exception:
+                    await self.serve(device)
+                else:
+                    self.problem = "No Ditoo found nearby. Turn it on and close the Divoom phone app."
+                    self.note("Ditoo not found")
+            except Exception as e:
                 logging.exception("Bluetooth link failed")
+                self.problem = explain(e)
+                self.note(self.problem.split(".")[0])
             self.acks.clear()
-            await asyncio.sleep(5)
+            try:
+                await asyncio.wait_for(self.retry.wait(), 5)
+            except asyncio.TimeoutError:
+                pass
+
+    async def serve(self, device):
+        """Keep the screen up to date until the link drops or a reconnect is asked for."""
+        async with BleakClient(device, timeout=20) as client:
+            await client.start_notify(NOTIFY, self.on_notify)
+            self.connected, self.problem = True, ""
+            self.note("Connected")
+            try:
+                shown, sent_at = None, 0.0
+                while client.is_connected and not self.retry.is_set():
+                    cmd, payload, label = await self.screen()
+                    # resend now and then in case the device's own buttons changed the screen
+                    if cmd and ((cmd, payload) != shown or time.monotonic() - sent_at >= REFRESH_S):
+                        await self.send(client, cmd, payload)
+                        shown, sent_at = (cmd, payload), time.monotonic()
+                        if label == "Testing the screen":
+                            self.test_result = "The Ditoo confirmed the test picture."
+                    if label != self.status:
+                        self.set_status(label)
+                    await asyncio.sleep(0.5)
+                if self.retry.is_set():
+                    self.note("Reconnecting")
+                else:
+                    self.problem = explain(ConnectionError())
+                    self.note("Connection lost")
+            finally:
+                self.connected, self.pixels = False, None
+
+    def reconnect(self):
+        self.loop.call_soon_threadsafe(self.retry.set)
+
+    def test_screen(self):
+        self.test_result = "" if self.connected else "Connect the Ditoo first."
+        self.test_until = time.monotonic() + 3
 
     # ---- tray menu ----
     def choose(self, key, value):
-        def action(*_):
-            self.settings[key] = value
-            SETTINGS.write_text(json.dumps(self.settings))
-        return action
+        return lambda *_: self.set(key, value)
+
+    def set(self, key, value):
+        self.settings[key] = value
+        temp = SETTINGS.with_suffix(".tmp")
+        temp.write_text(json.dumps(self.settings), encoding="utf-8")
+        temp.replace(SETTINGS)
 
     def item(self, text, key, value):
         return pystray.MenuItem(text, self.choose(key, value), radio=True,
@@ -243,6 +345,7 @@ class App:
     def menu(self):
         return pystray.Menu(
             pystray.MenuItem(lambda _: self.status, None, enabled=False),
+            pystray.MenuItem("Open dashboard", lambda *_: self.window.show(), default=True),
             pystray.Menu.SEPARATOR,
             self.item("Claude usage meter", "mode", "meter"),
             self.item("Jarvis", "mode", "jarvis"),
@@ -253,8 +356,15 @@ class App:
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Jarvis reacts to Claude Code", toggle_hooks, checked=lambda _: hooks_installed()),
             pystray.MenuItem("Start with Windows", toggle_startup, checked=lambda _: starts_with_windows()),
-            pystray.MenuItem("Quit", lambda icon, _: icon.stop()),
+            pystray.MenuItem("Quit", lambda *_: self.window.quit()),
         )
+
+
+def make_assistant(settings):
+    from assistant import Assistant
+    from claude_session import Session
+    from voice import Audio, Transcriber, synthesize
+    return Assistant(settings, Audio(), Transcriber(DATA / "speech-model"), Session(None), synthesize)
 
 
 def starts_with_windows():
@@ -279,7 +389,7 @@ def toggle_startup(*_):
         if starts_with_windows():
             winreg.DeleteValue(key, "DitooTray")
         else:
-            winreg.SetValueEx(key, "DitooTray", 0, winreg.REG_SZ, self_command())
+            winreg.SetValueEx(key, "DitooTray", 0, winreg.REG_SZ, self_command() + " --background")
 
 
 def with_hooks(settings, command):
@@ -329,6 +439,42 @@ def toggle_hooks(*_):
         logging.exception("could not update Claude Code settings")
 
 
+def self_test():
+    """Checks speech and Claude Code without a Ditoo; results go to self-test.json in the data folder."""
+    import tempfile
+    import traceback
+    from claude_session import Session
+    from voice import RATE, Transcriber, VoiceError, synthesize
+    report = {}
+
+    def hear():
+        import numpy
+        samples, rate = asyncio.run(synthesize("Run the tests and tell me what failed."))
+        steps = numpy.arange(0, len(samples), rate / RATE)
+        heard = Transcriber(DATA / "speech-model")
+        if not heard.ready:
+            heard.download()
+        return heard.transcribe(numpy.interp(steps, numpy.arange(len(samples)), samples).astype("float32"))
+
+    async def claude():
+        async def no(*_):
+            return False
+        session = Session(no)
+        try:
+            return (await session.send(tempfile.gettempdir(), "Reply with the word ready."))[1]
+        except VoiceError as e:
+            return f"VoiceError: {e}"
+        finally:
+            await session.close()
+
+    for name, check in (("speech", hear), ("claude", lambda: asyncio.run(claude()))):
+        try:
+            report[name] = check()
+        except Exception:
+            report[name] = traceback.format_exc()
+    (DATA / "self-test.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+
 def main():
     DATA.mkdir(parents=True, exist_ok=True)
     args = sys.argv[1:]
@@ -339,24 +485,44 @@ def main():
     if args == ["--install-hooks"]:
         set_hooks(self_command())
         return
+    if args == ["--self-test"]:
+        self_test()
+        return
     if args == ["--cleanup"]:  # run by the uninstaller
+        shutil.rmtree(DATA / "speech-model", ignore_errors=True)
         set_hooks(None)
         if starts_with_windows():
             toggle_startup()
         return
-    # A second copy would fight the first for the single Bluetooth link.
+    # A second copy would fight the first for the single Bluetooth link; it opens the first one's window instead.
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateEventW.restype = ctypes.c_void_p
+    show = ctypes.c_void_p(kernel32.CreateEventW(None, False, False, "DitooTrayShow"))
     kernel32.CreateMutexW(None, False, "DitooTray")
     if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+        if "--background" not in args:
+            ctypes.windll.user32.AllowSetForegroundWindow(-1)
+            kernel32.SetEvent(show)
         return
     logging.basicConfig(filename=DATA / "ditoo_tray.log", filemode="w", level=logging.WARNING,
                         format="%(asctime)s %(levelname)s %(message)s")
+    from dashboard import Dashboard
     app = App()
+    app.window = Dashboard(app)
     app.icon = pystray.Icon("DitooTray", Image.frombytes(
         "RGB", (16, 16), bytes(itertools.chain(*meter(75)))).resize((64, 64), Image.NEAREST),
         "Ditoo", app.menu())
     threading.Thread(target=lambda: asyncio.run(app.run()), daemon=True).start()
-    app.icon.run()
+    app.started.wait(30)
+
+    def watch():
+        while kernel32.WaitForSingleObject(show, -1) == 0:
+            app.window.show()
+    threading.Thread(target=watch, daemon=True).start()
+    app.icon.run_detached()
+    app.window.run(hidden="--background" in args)  # needs the main thread; returns on Quit
+    app.icon.stop()
+    os._exit(0)  # daemon threads may be inside native audio or Bluetooth calls
 
 
 if __name__ == "__main__":
