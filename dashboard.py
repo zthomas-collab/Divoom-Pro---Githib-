@@ -4,11 +4,13 @@ import logging
 import os
 import sys
 import threading
+import time
 from pathlib import Path
 
 import ditoo_tray as tray
 import hotkey
 from buddies import PackError
+from talk_button import SUN
 
 PAGE = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "dashboard.html"
 
@@ -48,6 +50,8 @@ class Api:
             "buddies": self._gallery, "buddyProblem": self._buddy_problem,
             "button": app.button and {
                 "set": bool(app.button.binding), "media": (app.button.binding or {}).get("kind") == "media",
+                "sun": app.button.binding == SUN,
+                "silent": bool(app.connected and app.asked_at and time.monotonic() - app.asked_at > 10),
                 "learning": app.button.learning, "prompt": app.button.prompt},
             "voice": voice and {
                 "state": voice.state, "messages": voice.messages, "approval": voice.approval,
@@ -108,8 +112,14 @@ class Api:
         self._run(self._app.learn_button())
 
     def forget_button(self):
-        self._app.loop.call_soon_threadsafe(self._app.button.forget)
-        self._app.set("button", None)
+        self._use_button(None)
+
+    def use_sun(self):
+        self._use_button(SUN)
+
+    def _use_button(self, binding):
+        self._app.loop.call_soon_threadsafe(self._app.button.use, binding)
+        self._app.set("talk_button", binding)
 
     def toggle_hooks(self):
         tray.toggle_hooks()

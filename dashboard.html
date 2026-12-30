@@ -118,7 +118,7 @@ button:disabled { cursor: default; } .plain:disabled, .primary:disabled, .key:di
       <div class="row"><button class="plain" id="addBuddy">Add from folder</button><button class="plain" id="removeBuddy">Remove</button></div></section>
     <dl class="links">
       <div id="buttonRow"><dt>Talk button on the Ditoo</dt><dd id="buttonState" role="status"></dd>
-        <dd class="row"><button class="plain" id="learnButton"></button><button class="plain" id="forgetButton">Remove</button></dd></div>
+        <dd class="row"><button class="plain" id="learnButton"></button><button class="plain" id="sunButton">Use the sun key</button><button class="plain" id="forgetButton">Remove</button></dd></div>
       <div><dt>Screen</dt><dd id="screenState"></dd><dd id="screenTest" role="status"></dd>
         <dd class="row"><button class="plain" id="reconnect">Reconnect</button><button class="plain" id="testScreen">Test screen</button></dd></div>
       <div><dt><label for="output">Speaker</label></dt><dd><select id="output"></select></dd><dd id="voiceTest" role="status"></dd>
@@ -147,13 +147,13 @@ button:disabled { cursor: default; } .plain:disabled, .primary:disabled, .key:di
       </ol>
       <p>Hold the key while it's speaking to interrupt. Press <b>Stop</b> to cancel. Press <b>New conversation</b> when you change topic. Voice understands English.</p>
 
-      <h2>Talk with a button on the Ditoo</h2>
+      <h2>Talk with the sun key on the Ditoo</h2>
       <ol>
-        <li>Under <b>Talk button on the Ditoo</b>, press <b>Choose button</b> and wait until it asks for your button.</li>
-        <li>Press the button you want on the Ditoo, then press it again when asked.</li>
-        <li>From then on, tap it once and speak. It stops by itself when you do.</li>
+        <li>Tap the sun key once. Your buddy's sides turn blue.</li>
+        <li>Say what you want. It stops by itself when you do.</li>
       </ol>
-      <p>Some buttons only work inside the Ditoo. If nothing arrives, choose another one.</p>
+      <p>The light may flash for a moment, because that is what the key normally does. While the sun key is your talk button, it can't switch the Ditoo to its light.</p>
+      <p>To use another button, press <b>Choose button</b> under <b>Talk button on the Ditoo</b>, then press the one you want each time it asks. Some buttons only work inside the Ditoo.</p>
 
       <h2>When Claude needs your OK</h2>
       <p>Claude can read files in your project folder by itself. For anything else, such as changing a file or running a command, it stops and shows you exactly what it wants to do. Click <b>Allow once</b> or <b>Don't allow</b>. Your voice and the Ditoo's button can never approve anything.</p>
@@ -284,10 +284,13 @@ function drawButton(s) {
   $("buttonRow").hidden = !b;
   if (!b) return;
   $("buttonState").textContent = b.prompt || (!b.set ? "Pick a button on the speaker that starts a conversation."
+    : b.sun ? (b.silent ? "Your Ditoo doesn't tell the app when the sun key is pressed. Choose another button."
+      : "Tap the sun key and speak. It stops by itself when you do.")
     : "Tap it and speak. It stops by itself when you do." + (b.media ? " Your keyboard's media keys start it too, instead of controlling music." : ""));
   $("learnButton").textContent = b.learning ? "Listening for it..." : b.set ? "Change button" : "Choose button";
   $("learnButton").disabled = b.learning;
   $("forgetButton").hidden = !b.set || b.learning;
+  $("sunButton").hidden = b.sun || b.learning;
 }
 
 let guide = false;  // the directions are open
@@ -360,7 +363,7 @@ function draw(s) {
 }
 
 for (const [id, method] of Object.entries({ reconnect: "reconnect", testScreen: "test_screen", testVoice: "test_voice",
-  refresh: "refresh_devices", bluetooth: "open_bluetooth", addBuddy: "add_buddy", learnButton: "learn_button", forgetButton: "forget_button", folder: "pick_folder", fresh: "new_conversation", stop: "stop" }))
+  refresh: "refresh_devices", bluetooth: "open_bluetooth", addBuddy: "add_buddy", learnButton: "learn_button", forgetButton: "forget_button", sunButton: "use_sun", folder: "pick_folder", fresh: "new_conversation", stop: "stop" }))
   $(id).onclick = () => api()[method]();
 document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => api().choose("mode", b.dataset.mode));
 for (const id of ["input", "output", "window"]) $(id).onchange = e => api().choose(id, e.target.value);

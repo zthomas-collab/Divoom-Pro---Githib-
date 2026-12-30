@@ -28,11 +28,11 @@ Voice uses your own Claude Code login and counts toward the same usage limits. I
 
 Press **How to use** at the top of the dashboard for directions, buddy moods and fixes for common problems.
 
-### The button on the Ditoo
+### The sun key on the Ditoo
 
-Under **Talk button on the Ditoo**, press **Choose button**, then press the button you want twice. From then on, tap it and speak; it stops by itself when you do. A tap never answers an approval.
+Tap the sun (lighting) key and speak; it stops by itself when you do. A tap never answers an approval. The key sends nothing over Bluetooth, so the app asks the Ditoo twice a second what it is showing and treats a switch to the light as a tap. While this is on, the key can't be used for the light.
 
-If the button reaches your PC as a media key, your keyboard's play/pause, next and previous keys stop controlling music while it is set. Some buttons only work inside the Ditoo and can't be used.
+To use another button, press **Choose button** under **Talk button on the Ditoo** and press the one you want each time it asks. If it reaches your PC as a media key, your keyboard's play/pause, next and previous keys stop controlling music while it is set. **Remove** turns the feature off.
 
 ## Your own buddies
 
