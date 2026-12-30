@@ -30,7 +30,7 @@ Voice uses your own Claude Code login and counts toward the same usage limits. I
 
 The usage meter and Jarvis's reactions need [Claude Code](https://claude.com/claude-code). Turning reactions on adds four hooks to `~/.claude/settings.json` (a backup is kept); uninstalling removes them.
 
-The screen was tested on a Ditoo Pro with Windows 11. Voice through the Ditoo's own microphone has not been tested on the device yet.
+Tested on a Ditoo Pro with Windows 11, including the Ditoo's own microphone.
 
 If voice misbehaves, run `DitooTray.exe --self-test`; it writes `self-test.json` next to `ditoo_tray.log` in `%LOCALAPPDATA%\DitooTray`.
 

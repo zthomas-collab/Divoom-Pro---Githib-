@@ -51,3 +51,28 @@ jobs:
           path: |
             installer/DitooTraySetup.exe
             shots/
+
+  # Merging a new AppVersion (installer.iss) to main publishes it, with RELEASE_NOTES.md as the text
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: DitooTray
+          path: out
+      - run: |
+          version=$(sed -n 's/^AppVersion=//p' installer.iss | tr -d '\r')
+          test -n "$version"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is already published"
+            exit 0
+          fi
+          gh release create "v$version" out/installer/DitooTraySetup.exe --target "$GITHUB_SHA" \
+            --title "Ditoo Tray $version" --notes-file RELEASE_NOTES.md
