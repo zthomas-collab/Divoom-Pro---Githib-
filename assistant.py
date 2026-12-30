@@ -2,9 +2,13 @@
 import asyncio
 import itertools
 import logging
+import time
 
 from claude_session import describe
-from voice import MAX_SECONDS, RATE, VoiceError
+from voice import MAX_SECONDS, RATE, VoiceError, speech_end
+
+PAUSE = 1.6  # seconds of silence that end a hands-free request
+PATIENCE = 8  # seconds to wait for the first word
 
 
 class Assistant:
@@ -17,6 +21,7 @@ class Assistant:
         self.session = session  # its `ask` is wired to ours
         self.session.ask = self.ask
         self.synthesize = synthesize
+        self.speech_end = speech_end
         self.state = "idle"  # idle, listening, transcribing, thinking, asking, speaking
         self.messages = []
         self.approval = None
@@ -28,6 +33,8 @@ class Assistant:
         self._asking = asyncio.Lock()  # one question at a time
         self._turn = self._limit = None
         self._stopped = False
+        self._hands_free = None
+        self.moment = ("", 0.0)  # a passing mood for the buddy, and when it began
 
     # ---- talking ----
     async def press(self):
@@ -37,7 +44,7 @@ class Assistant:
                 await asyncio.wait([self._turn])
             if self.state != "idle":
                 return
-            self.error = ""
+            self.error, self._hands_free = "", None
             if not self.transcriber.ready:
                 self.error = "Download the speech model first."
                 return
@@ -54,6 +61,36 @@ class Assistant:
             # a lost key-up must not leave the microphone open
             self._limit = asyncio.get_running_loop().call_later(
                 MAX_SECONDS, lambda: asyncio.ensure_future(self.release()))
+
+    async def tap(self):
+        """The button on the Ditoo: starts listening, then stops by itself when the speaker does.
+        A second tap also stops, but may never arrive: an open microphone puts the Ditoo in call mode."""
+        if self.state == "listening":
+            await self.release()
+            return
+        if self.state not in ("idle", "speaking"):
+            return
+        await self.press()
+        if self.state == "listening":
+            self._hands_free = asyncio.ensure_future(self._until_quiet())
+        elif self.error:
+            self.on_ask()  # nobody is looking at the window, so show why nothing happened
+
+    async def _until_quiet(self):
+        me = asyncio.current_task()
+        try:
+            while True:
+                await asyncio.sleep(0.4)
+                if self.state != "listening" or self._hands_free is not me:
+                    return  # already over; a newer recording is not ours to end
+                samples = self.audio.so_far()
+                length = len(samples) / RATE
+                end = await asyncio.to_thread(self.speech_end, samples)
+                if length - end > PAUSE if end is not None else length > PATIENCE:
+                    break
+        except Exception:
+            logging.exception("could not tell when the speaker finished")
+        await self.release()
 
     async def release(self):
         async with self._keys:
@@ -137,6 +174,7 @@ class Assistant:
             self.approval = {"id": next(self._ids), "title": title, "detail": detail}
             self.state = "asking"
             self.on_ask()
+            asked_at = time.time()
             voice = asyncio.ensure_future(self._speak("I need your OK in the dashboard."))
             try:
                 approved = await self._answer
@@ -146,6 +184,8 @@ class Assistant:
                 await self.audio.stop_playing()
                 voice.cancel()
                 await asyncio.gather(voice, return_exceptions=True)
+            if approved and time.time() - asked_at < 5:
+                self.moment = ("heart", time.time())
             self._say("note", f"{'Allowed' if approved else 'Denied'}: {title}")
             return approved
 
@@ -159,6 +199,7 @@ class Assistant:
         self.messages = [*self.messages, {"who": who, "text": text}][-100:]
 
     def _fail(self, error, otherwise):
+        self.moment = ("dizzy", time.time())
         if isinstance(error, VoiceError):
             self.error = f"{otherwise} {error}" if self.state == "speaking" else str(error)
         else:

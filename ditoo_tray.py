@@ -1,4 +1,4 @@
-"""Taskbar app for a Divoom Ditoo Pro: Claude usage meter, Jarvis or clock over Bluetooth LE,
+"""Taskbar app for a Divoom Ditoo Pro: Claude usage meter, buddy or clock over Bluetooth LE,
 with a dashboard and push-to-talk Claude Code.
 
 Frame formats follow github.com/alikendir0/divoom-ble-web and github.com/ismkdc/ditoo-clawdmeter (both MIT).
@@ -23,17 +23,20 @@ import pystray
 from bleak import BleakClient, BleakScanner
 from PIL import Image
 
+from buddies import Buddies
+
 DATA = Path(os.environ["LOCALAPPDATA"]) / "DitooTray"  # survives upgrades of the installed app
 SETTINGS = DATA / "settings.json"
 STATE = DATA / "state.txt"  # written by Claude Code hooks, read by the running app
 CLAUDE_SETTINGS = Path.home() / ".claude" / "settings.json"
-# event -> Jarvis state
+# event -> what Claude is doing
 HOOKS = {"UserPromptSubmit": "working", "PostToolUse": "working", "Notification": "waiting", "Stop": "done"}
 WRITE = "49535343-8841-43f4-a8d4-ecbe34729bb3"
 NOTIFY = "49535343-1e4d-4bd9-ba61-23c647249616"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 REFRESH_S = 300
-DEFAULTS = {"mode": "meter", "window": "session", "folder": "", "input": "", "output": ""}
+DEFAULTS = {"mode": "meter", "window": "session", "folder": "", "input": "", "output": "",
+            "buddy": "capybara", "button": None}
 CLOCK = bytes([0, 1, 0, 1, 0, 0, 0, 255, 255, 255])
 
 LOGO = [
@@ -44,36 +47,6 @@ LOGO = [
 EDGE = ([(x, 0) for x in range(8, 16)] + [(15, y) for y in range(1, 16)]
         + [(x, 15) for x in range(14, -1, -1)] + [(0, y) for y in range(14, 0, -1)]
         + [(x, 0) for x in range(8)])
-JARVIS = [  # his ASCII portrait: (___) hat, n______n ears, dot eyes, oo nose
-    "................",
-    ".....b....b.....",
-    ".....bbbbbb.....",
-    "..bbb......bbb..",
-    "..b.bbbbbbbb.b..",
-    ".b............b.",
-    ".b.bb......bb.b.",
-    ".b.bb......bb.b.",
-    ".b............b.",
-    ".b..bbb..bbb..b.",
-    ".b..b.b..b.b..b.",
-    ".b..bbb..bbb..b.",
-    ".b............b.",
-    "..b..........b..",
-    "...bbbbbbbbbb...",
-    "................",
-]
-COLORS = {".": (0, 0, 0), "b": (199, 131, 74), "y": (255, 220, 0)}
-# rows that differ from JARVIS in each pose
-POSES = {
-    "idle": {},
-    "look_left": {6: ".bbb......bb..b.", 7: ".bbb......bb..b."},
-    "look_right": {6: ".b..bb......bbb.", 7: ".b..bb......bbb."},
-    "happy": {6: ".b..b......b..b.", 7: ".b.b.b....b.b.b."},
-    "listen": {1: ".b...b....b...b.", 2: "b.b..bbbbbb..b.b", 6: ".b.yy......yy.b.", 7: ".b.yy......yy.b."},
-    "talk": {11: ".b..bbb..bbb..b.", 12: ".b....yyyy....b.", 13: "..b...yyyy...b.."},
-    "alert": {0: "...............y", 1: ".....b....b....y", 3: "..bbb......bbb.y"},
-}
-
 
 def meter(pct):
     px = [(0, 0, 0)] * 256
@@ -88,28 +61,24 @@ def meter(pct):
     return px
 
 
-def jarvis(pose="idle"):
-    rows = [POSES[pose].get(n, row) for n, row in enumerate(JARVIS)]
-    return [COLORS[c] for row in rows for c in row]
-
-
-def pose_for(state, age, now):
-    """Which pose to show, given the last hook state, its age and the clock."""
+def mood_for(state, age):
+    """The buddy's mood from the last Claude Code hook and how long ago it came."""
+    if age >= 1800:
+        return "sleep"
     if state == "working" and age < 600:  # a stale state means the session was interrupted
-        return ("look_left", "look_right")[int(now) % 2]
+        return "busy"
     if state == "waiting" and age < 600:
-        return ("alert", "idle")[int(now) % 2]
-    if state == "done" and age < 8:
-        return "happy"
-    return "idle"
+        return "attention"
+    return "celebrate" if state == "done" and age < 8 else "idle"
 
 
-def voice_pose(state, now):
-    """Which pose to show while a voice conversation is running; None when it isn't."""
-    beat = int(now * 2) % 2  # the screen loop runs twice a second
-    return {"listening": "listen", "transcribing": ("look_left", "look_right")[int(now) % 2],
-            "thinking": ("look_left", "look_right")[int(now) % 2],
-            "asking": ("alert", "idle")[beat], "speaking": ("talk", "idle")[beat]}.get(state)
+def voice_mood(assistant, now):
+    """The buddy's mood while a voice conversation needs the screen; None when it doesn't."""
+    passing, began = assistant.moment
+    if passing == "heart" and now - began < 2 or passing == "dizzy" and now - began < 4 and assistant.state == "idle":
+        return passing
+    return {"listening": "listen", "transcribing": "busy", "thinking": "busy",
+            "asking": "attention", "speaking": "talk"}.get(assistant.state)
 
 
 def test_pattern():
@@ -199,6 +168,9 @@ class App:
         self.retry = None  # set to reconnect now
         self.assistant = None
         self.window = None  # the dashboard
+        self.buddies = Buddies(DATA / "buddies")
+        self.button = None  # the Ditoo button that starts a conversation
+        self.redraw_at = 0.0
         self.started = threading.Event()  # the loop is running and the assistant exists
 
     # ---- Bluetooth (runs in its own thread) ----
@@ -214,6 +186,8 @@ class App:
 
     def on_notify(self, _char, data):
         # reply: 01 LEN 04 33 55 NUMBER(4) ...  is the acknowledgement
+        if self.button and b"\x04\x33\x55" not in bytes(data):
+            self.button.event("ble", bytes(data))
         for m in re.finditer(rb"\x04\x33\x55(.{4})", bytes(data), re.S):
             future = self.acks.pop(int.from_bytes(m[1], "little"), None)
             if future and not future.done():
@@ -231,17 +205,17 @@ class App:
     async def screen(self):
         """What should be on the panel now: (command, payload, menu label)."""
         mode = self.settings["mode"]
-        pose = voice_pose(self.assistant.state, time.time()) if self.assistant else None
+        now = time.time()
+        mood = voice_mood(self.assistant, now) if self.assistant else None
         if time.monotonic() < self.test_until:
             return self.picture(test_pattern(), "Testing the screen")
-        if pose:
-            return self.picture(jarvis(pose), f"Jarvis: {self.assistant.state}")
+        if mood:
+            return self.picture(self.buddies.frame(self.settings["buddy"], mood, now), f"Voice: {self.assistant.state}")
         if mode == "clock":
             self.pixels = None
             return 0x45, CLOCK, "Clock"
         if mode == "jarvis":
-            state, age = read_state()
-            return self.picture(jarvis(pose_for(state, age, time.time())), "Jarvis")
+            return self.picture(self.buddies.frame(self.settings["buddy"], mood_for(*read_state()), now), "Buddy")
         if time.monotonic() - self.usage_at >= REFRESH_S and not self.reading:
             self.reading = asyncio.create_task(self.refresh_usage())
         window = self.settings["window"]
@@ -255,7 +229,7 @@ class App:
         return 0x44, image_payload(pixels), label
 
     async def refresh_usage(self):
-        """In the background, because it takes seconds and Jarvis must keep moving."""
+        """In the background, because it takes seconds and the buddy must keep moving."""
         try:
             self.usage = await asyncio.to_thread(read_usage)
         except Exception:
@@ -271,6 +245,8 @@ class App:
             self.assistant = make_assistant(self.settings)
         except Exception:
             logging.exception("voice is unavailable")  # the screen must work without it
+        else:
+            self.connect_button()
         self.started.set()
         while True:
             self.retry.clear()
@@ -304,6 +280,8 @@ class App:
                 shown, sent_at = None, 0.0
                 while client.is_connected and not self.retry.is_set():
                     cmd, payload, label = await self.screen()
+                    if self.redraw_at and time.monotonic() >= self.redraw_at:
+                        shown, self.redraw_at = None, 0.0
                     # resend now and then in case the device's own buttons changed the screen
                     if cmd and ((cmd, payload) != shown or time.monotonic() - sent_at >= REFRESH_S):
                         await self.send(client, cmd, payload)
@@ -320,6 +298,22 @@ class App:
                     self.note("Connection lost")
             finally:
                 self.connected, self.pixels = False, None
+
+    def connect_button(self):
+        from media_keys import MediaKeys
+        from talk_button import TalkButton
+
+        def pressed():
+            # the Ditoo also does whatever the button normally does, which can change its screen
+            self.redraw_at = time.monotonic() + 1
+            asyncio.ensure_future(self.assistant.tap())
+        keys = MediaKeys(lambda key: self.loop.call_soon_threadsafe(self.button.event, "media", key))
+        self.button = TalkButton(self.settings["button"], pressed, keys.listen)
+
+    async def learn_button(self):
+        if await self.button.learn():
+            self.set("button", self.button.binding)
+        self.redraw_at = time.monotonic() + 1
 
     def reconnect(self):
         self.loop.call_soon_threadsafe(self.retry.set)
@@ -348,13 +342,13 @@ class App:
             pystray.MenuItem("Open dashboard", lambda *_: self.window.show(), default=True),
             pystray.Menu.SEPARATOR,
             self.item("Claude usage meter", "mode", "meter"),
-            self.item("Jarvis", "mode", "jarvis"),
+            self.item("Buddy", "mode", "jarvis"),
             self.item("Clock", "mode", "clock"),
             pystray.Menu.SEPARATOR,
             self.item("Meter shows 5-hour", "window", "session"),
             self.item("Meter shows weekly", "window", "week"),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Jarvis reacts to Claude Code", toggle_hooks, checked=lambda _: hooks_installed()),
+            pystray.MenuItem("Buddy reacts to Claude Code", toggle_hooks, checked=lambda _: hooks_installed()),
             pystray.MenuItem("Start with Windows", toggle_startup, checked=lambda _: starts_with_windows()),
             pystray.MenuItem("Quit", lambda *_: self.window.quit()),
         )
@@ -467,7 +461,19 @@ def self_test():
         finally:
             await session.close()
 
-    for name, check in (("speech", hear), ("claude", lambda: asyncio.run(claude()))):
+    def button():
+        from media_keys import MediaKeys
+        heard = []
+        keys = MediaKeys(heard.append)
+        keys.listen(True)
+        for flags in (0, 2):  # play/pause down, then up
+            ctypes.windll.user32.keybd_event(0xB3, 0, flags, 0)
+        time.sleep(1)
+        controls = keys._player is not None
+        keys.listen(False)
+        return {"heard": heard, "controls": controls}
+
+    for name, check in (("speech", hear), ("button", button), ("claude", lambda: asyncio.run(claude()))):
         try:
             report[name] = check()
         except Exception:

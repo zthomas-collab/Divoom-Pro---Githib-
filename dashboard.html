@@ -44,6 +44,10 @@ canvas { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelate
 .talk i { position: absolute; left: 0; bottom: 0; height: 6px; width: 100%; background: var(--ink); transform: scaleX(0);
   transform-origin: left; }
 
+.buddies { margin-top: var(--s5); }
+.buddies > div:first-of-type { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s2); margin-top: var(--s2); }
+.buddy { background: #000; border: 3px solid transparent; border-radius: 9px; padding: 5px; aspect-ratio: 1; }
+.buddy[aria-pressed=true] { border-color: var(--jarvis); box-shadow: 0 0 0 2px var(--jarvis-edge); }
 .links { margin: var(--s5) 0 0; }
 .links > div { padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
 .links dt { font-family: var(--head); font-weight: 600; }
@@ -94,12 +98,17 @@ button:disabled { cursor: default; } .plain:disabled, .primary:disabled, .key:di
       <div class="bezel"><canvas id="screen" width="16" height="16" role="img" aria-label="Ditoo screen"></canvas><p id="blank"></p></div>
       <div class="keys" id="keys">
         <button class="key" data-mode="meter">Meter</button>
-        <button class="key" data-mode="jarvis">Jarvis</button>
+        <button class="key" data-mode="jarvis">Buddy</button>
         <button class="key" data-mode="clock">Clock</button>
         <button class="key talk" id="talk"><span id="talkText">Hold to talk</span><small id="talkHint"></small><i id="level"></i></button>
       </div>
     </div>
+    <section class="buddies"><h2 id="buddyTitle">Buddy</h2><div id="buddies" role="group" aria-labelledby="buddyTitle"></div>
+      <p class="bad" id="buddyProblem" role="alert"></p>
+      <div class="row"><button class="plain" id="addBuddy">Add from folder</button><button class="plain" id="removeBuddy">Remove</button></div></section>
     <dl class="links">
+      <div id="buttonRow"><dt>Talk button on the Ditoo</dt><dd id="buttonState" role="status"></dd>
+        <dd class="row"><button class="plain" id="learnButton"></button><button class="plain" id="forgetButton">Remove</button></dd></div>
       <div><dt>Screen</dt><dd id="screenState"></dd><dd id="screenTest" role="status"></dd>
         <dd class="row"><button class="plain" id="reconnect">Reconnect</button><button class="plain" id="testScreen">Test screen</button></dd></div>
       <div><dt><label for="output">Speaker</label></dt><dd><select id="output"></select></dd><dd id="voiceTest" role="status"></dd>
@@ -110,7 +119,7 @@ button:disabled { cursor: default; } .plain:disabled, .primary:disabled, .key:di
     <details><summary>Connection history</summary><ul id="history"></ul></details>
     <details><summary>Settings</summary>
       <label>Meter shows <select id="window"><option value="session">5-hour usage</option><option value="week">weekly usage</option></select></label>
-      <label><input type="checkbox" id="hooks"> Jarvis reacts to Claude Code</label>
+      <label><input type="checkbox" id="hooks"> Buddy reacts to Claude Code</label>
       <label><input type="checkbox" id="startup"> Start with Windows</label>
     </details>
   </aside>
@@ -144,8 +153,8 @@ function make(tag, text, cls) {
 const api = () => window.pywebview.api;
 const isDitoo = n => /ditoo/i.test(n);
 
-function drawScreen(pixels) {
-  const c = $("screen").getContext("2d"), image = c.createImageData(16, 16);
+function drawScreen(pixels, canvas = $("screen")) {
+  const c = canvas.getContext("2d"), image = c.createImageData(16, 16);
   for (let i = 0; i < 256; i++) image.data.set([...(pixels ? pixels[i] : [0, 0, 0]), 255], i * 4);
   c.putImageData(image, 0, 0);
 }
@@ -192,13 +201,46 @@ function drawSteps(list) {
   }));
 }
 
+function drawBuddies(s) {
+  when("gallery", s.buddies, list => $("buddies").replaceChildren(...list.map(b => {
+    const button = make("button", null, "buddy"), canvas = make("canvas");
+    canvas.width = canvas.height = 16;
+    drawScreen(b.pixels, canvas);
+    button.append(canvas);
+    button.dataset.buddy = b.id;
+    button.title = b.name;
+    button.setAttribute("aria-label", b.name);
+    button.onclick = () => api().choose_buddy(b.id);
+    return button;
+  })));
+  const now = s.buddies.find(b => b.id === s.settings.buddy);
+  document.querySelectorAll("[data-buddy]").forEach(b => b.setAttribute("aria-pressed", b.dataset.buddy === s.settings.buddy));
+  $("buddyTitle").textContent = now ? `Buddy: ${now.name}` : "Buddy";
+  $("removeBuddy").hidden = !(now && now.own);
+  $("removeBuddy").onclick = () => api().remove_buddy(now.id);
+  $("buddyProblem").textContent = s.buddyProblem;
+}
+
+function drawButton(s) {
+  const b = s.button;
+  $("buttonRow").hidden = !b;
+  if (!b) return;
+  $("buttonState").textContent = b.prompt || (!b.set ? "Pick a button on the speaker that starts a conversation."
+    : "Tap it and speak. It stops by itself when you do." + (b.media ? " Your keyboard's media keys start it too, instead of controlling music." : ""));
+  $("learnButton").textContent = b.learning ? "Listening for it..." : b.set ? "Change button" : "Choose button";
+  $("learnButton").disabled = b.learning;
+  $("forgetButton").hidden = !b.set || b.learning;
+}
+
 const TALK = { idle: "Hold to talk", listening: "Listening", transcribing: "Writing it down", thinking: "Claude is working",
   asking: "Needs your OK", speaking: "Hold to interrupt" };
 
 function draw(s) {
   const v = s.voice || { state: "idle", messages: [], approval: null, error: "Voice couldn't start. The log has the details.", level: 0 };
   const todo = steps(s), ready = !!s.voice && todo.every(t => t.done || t.optional);
-  when("pixels", s.connected ? s.pixels : null, drawScreen);
+  when("pixels", s.connected ? s.pixels : null, p => drawScreen(p));
+  drawBuddies(s);
+  drawButton(s);
   $("blank").textContent = !s.connected ? "Not connected" : s.pixels ? "" : s.settings.mode === "clock" ? "Showing the Ditoo's own clock" : s.status;
   document.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === s.settings.mode));
 
@@ -221,7 +263,7 @@ function draw(s) {
   $("talk").disabled = !ready || !["idle", "listening", "speaking"].includes(v.state);
   $("talk").classList.toggle("on", v.state === "listening");
   $("talkText").textContent = TALK[v.state];
-  $("talkHint").textContent = !ready ? "Finish setup first" : v.state === "listening" ? "Let go when you're done"
+  $("talkHint").textContent = !ready ? "Finish setup first" : v.state === "listening" ? (v.handsFree ? "Stops when you do" : "Let go when you're done")
     : v.state === "idle" ? (s.hotkey ? `or hold ${s.hotkey}` : "Ctrl+Alt+J is used by another app") : "";
   $("level").style.transform = `scaleX(${v.state === "listening" ? Math.min(1, v.level * 2) : 0})`;
 
@@ -255,7 +297,7 @@ function draw(s) {
 }
 
 for (const [id, method] of Object.entries({ reconnect: "reconnect", testScreen: "test_screen", testVoice: "test_voice",
-  refresh: "refresh_devices", bluetooth: "open_bluetooth", folder: "pick_folder", fresh: "new_conversation", stop: "stop" }))
+  refresh: "refresh_devices", bluetooth: "open_bluetooth", addBuddy: "add_buddy", learnButton: "learn_button", forgetButton: "forget_button", folder: "pick_folder", fresh: "new_conversation", stop: "stop" }))
   $(id).onclick = () => api()[method]();
 document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => api().choose("mode", b.dataset.mode));
 for (const id of ["input", "output", "window"]) $(id).onchange = e => api().choose(id, e.target.value);

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import ditoo_tray as tray
 import hotkey
+from buddies import PackError
 
 PAGE = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "dashboard.html"
 
@@ -23,6 +24,8 @@ class Api:
         self._downloading = False
         self._hotkey = True
         self._voice_test = ""
+        self._gallery = app.buddies.gallery()
+        self._buddy_problem = ""
 
     # ---- running coroutines from the page's threads ----
     def _run(self, coroutine, wait=None):
@@ -42,9 +45,13 @@ class Api:
             "model": {"ready": bool(voice and voice.transcriber.ready), "busy": self._downloading,
                       "problem": self._model},
             "voiceTest": self._voice_test,
+            "buddies": self._gallery, "buddyProblem": self._buddy_problem,
+            "button": app.button and {
+                "set": bool(app.button.binding), "media": (app.button.binding or {}).get("kind") == "media",
+                "learning": app.button.learning, "prompt": app.button.prompt},
             "voice": voice and {
                 "state": voice.state, "messages": voice.messages, "approval": voice.approval,
-                "error": voice.error, "level": voice.audio.level},
+                "error": voice.error, "handsFree": bool(voice._hands_free), "level": voice.audio.level},
         }
 
     def refresh_devices(self):
@@ -69,6 +76,40 @@ class Api:
                    "input": ["", *self._devices["input"]], "output": ["", *self._devices["output"]]}
         if value in allowed.get(key, ()):
             self._app.set(key, value)
+
+    def choose_buddy(self, key):
+        if self._app.buddies.has(key):
+            self._app.set("buddy", key)
+            self._app.set("mode", "jarvis")
+
+    def add_buddy(self):
+        folder = self._dashboard.ask_folder("")
+        if not folder:
+            return
+        self._buddy_problem = ""
+        try:
+            key = self._app.buddies.add(folder)
+        except PackError as e:
+            self._buddy_problem = str(e)
+        except Exception:
+            logging.exception("could not add a buddy")
+            self._buddy_problem = "That buddy couldn't be added. The log has the details."
+        else:
+            self._gallery = self._app.buddies.gallery()
+            self.choose_buddy(key)
+
+    def remove_buddy(self, key):
+        if key == self._app.settings["buddy"]:
+            self._app.set("buddy", tray.DEFAULTS["buddy"])
+        self._app.buddies.remove(key)
+        self._gallery = self._app.buddies.gallery()
+
+    def learn_button(self):
+        self._run(self._app.learn_button())
+
+    def forget_button(self):
+        self._app.loop.call_soon_threadsafe(self._app.button.forget)
+        self._app.set("button", None)
 
     def toggle_hooks(self):
         tray.toggle_hooks()
@@ -105,7 +146,8 @@ class Api:
             self._voice_test = str(e) or "The speaker didn't respond."
 
     async def _say_hello(self, voice):
-        samples, rate = await voice.synthesize("Hi, I'm Jarvis. You're all set.")
+        name = next((b["name"] for b in self._gallery if b["id"] == self._app.settings["buddy"]), "your Ditoo")
+        samples, rate = await voice.synthesize(f"Hi, I'm {name}. You're all set.")
         await voice.audio.play(samples, rate, self._app.settings["output"])
 
     def talk_down(self):
