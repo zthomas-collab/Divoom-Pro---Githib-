@@ -55,7 +55,7 @@ class Api:
                 "learning": app.button.learning, "prompt": app.button.prompt},
             "voice": voice and {
                 "state": voice.state, "messages": voice.messages, "approval": voice.approval,
-                "error": voice.error, "handsFree": bool(voice._hands_free), "level": voice.audio.level},
+                "error": voice.error, "editsAllowed": voice.edits_allowed, "handsFree": bool(voice._hands_free), "level": voice.audio.level},
         }
 
     def refresh_devices(self):
@@ -132,6 +132,7 @@ class Api:
         folder = self._dashboard.ask_folder(self._app.settings["folder"])
         if folder:
             self._app.set("folder", folder)
+            self.ask_about_edits()  # a new folder is a new conversation for Claude
 
     def download_model(self):
         if self._downloading:
@@ -172,8 +173,11 @@ class Api:
     def new_conversation(self):
         self._run(self._app.assistant.new_conversation())
 
-    def decide(self, question, approved):
-        self._app.loop.call_soon_threadsafe(self._app.assistant.decide, question, approved)
+    def decide(self, question, approved, all_edits=False):
+        self._app.loop.call_soon_threadsafe(self._app.assistant.decide, question, approved, all_edits)
+
+    def ask_about_edits(self):
+        self._app.loop.call_soon_threadsafe(self._app.assistant.ask_about_edits)
 
 
 class Dashboard:

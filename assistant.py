@@ -4,7 +4,7 @@ import itertools
 import logging
 import time
 
-from claude_session import aloud, describe
+from claude_session import aloud, describe, routine_edit
 from voice import MAX_SECONDS, RATE, VoiceError, speech_end
 
 PAUSE = 1.6  # seconds of silence that end a hands-free request
@@ -38,6 +38,7 @@ class Assistant:
         self._follow_up = False  # we opened the microphone by ourselves after an answer
         self._down_at, self._took_over = 0.0, False  # the talk key
         self._warming = set()
+        self._edits_in = None  # the folder where the user allowed all edits
         self.moment = ("", 0.0)  # a passing mood for the buddy, and when it began
 
     # ---- talking ----
@@ -235,15 +236,27 @@ class Assistant:
         await self.stop()
         await self.session.close()
         self.messages, self.error = [], ""
+        self.ask_about_edits()
 
     # ---- approvals: only a click answers, never speech ----
+    @property
+    def edits_allowed(self):
+        return bool(self._edits_in) and self._edits_in == self.settings["folder"]
+
+    def ask_about_edits(self):
+        self._edits_in = None
+
     async def ask(self, tool, data):
         async with self._asking:
             if self._stopped:
                 return False
             title, detail = describe(tool, data)
+            routine = routine_edit(self.settings["folder"], tool, data)
+            if routine and self.edits_allowed:
+                self._say("note", f"Allowed: {title}")
+                return True
             self._answer = asyncio.get_running_loop().create_future()
-            self.approval = {"id": next(self._ids), "title": title, "detail": detail}
+            self.approval = {"id": next(self._ids), "title": title, "detail": detail, "edits": routine}
             self.state = "asking"
             self.on_ask()
             asked_at = time.time()
@@ -261,9 +274,11 @@ class Assistant:
             self._say("note", f"{'Allowed' if approved else 'Denied'}: {title}")
             return approved
 
-    def decide(self, question, approved):
+    def decide(self, question, approved, all_edits=False):
         """Answer question number `question`; a stale click on an older one does nothing."""
         if self.approval and self.approval["id"] == question and not self._answer.done():
+            if approved is True and all_edits is True and self.approval["edits"]:
+                self._edits_in = self.settings["folder"]
             self._answer.set_result(approved is True)
 
     # ---- helpers ----

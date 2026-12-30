@@ -1,5 +1,7 @@
 """Run: python test_voice.py   (no audio hardware, network or Claude Code needed)"""
 import asyncio
+import os
+import tempfile
 
 import numpy
 
@@ -32,6 +34,28 @@ assert c.describe("Bash", {"command": long}) == ("Run a command", long)
 assert "every match" in c.describe("Edit", {"file_path": "a", "old_string": "x", "new_string": "y",
                                            "replace_all": True})[1].lower()
 assert "secret" in c.describe("mcp__x__send", {"body": "secret"})[1]
+
+# ---- "allow all edits" covers ordinary project files only ----
+with tempfile.TemporaryDirectory() as top:
+    project = os.path.join(top, "shop")
+    os.makedirs(os.path.join(project, ".git", "hooks"))
+    os.makedirs(os.path.join(top, "shop-other"))
+
+    def covered(*path, tool="Edit"):
+        return c.routine_edit(project, tool, {"file_path": os.path.join(*path)})
+    assert covered(project, "a.py") and covered(project, "new", "b.py", tool="Write") and covered("a.py")
+    assert c.routine_edit(project, "NotebookEdit", {"notebook_path": os.path.join(project, "n.ipynb")})
+    assert not covered(top, "a.py") and not covered(project, "..", "a.py") and not covered(top, "shop-other", "a.py")
+    for hidden in ((".git", "hooks", "pre-commit"), (".claude", "settings.json"), (".env",), ("src", ".vscode", "tasks.json")):
+        assert not covered(project, *hidden), hidden
+    assert not covered(project, "a.py:stream") and not covered(project) and not c.routine_edit(project, "Edit", {})
+    assert not covered(project, "a.py", tool="Bash") and not c.routine_edit("", "Edit", {"file_path": "a.py"})
+    try:
+        os.symlink(os.path.join(project, ".git"), os.path.join(project, "link"))
+    except OSError:
+        pass  # Windows allows this to administrators only
+    else:
+        assert not covered(project, "link", "hooks", "pre-commit")
 
 speech = numpy.full(v.RATE, 0.2, "float32")
 
@@ -177,6 +201,43 @@ async def main():
     await until(lambda: x.approval)
     await x.stop()
     assert x.session.got is False and x.state == "idle" and x.messages[-1]["text"] != "Full answer"
+
+    # "allow all edits": later edits pass and are listed; commands and hidden files still ask
+    async def asks(tool, name):
+        """True if a click was needed; the click says no."""
+        asking = asyncio.ensure_future(x.ask(tool, {"file_path": name, "command": "del x"}))
+        await until(lambda: asking.done() or x.approval)
+        needed = bool(x.approval)
+        if needed:
+            x.decide(x.approval["id"], False)
+        assert await asking is not needed
+        return needed
+    x = make()
+    first = asyncio.ensure_future(x.ask("Edit", {"file_path": "a.py"}))
+    waiting = asyncio.ensure_future(x.ask("Edit", {"file_path": "b.py"}))
+    await until(lambda: x.approval)
+    assert x.approval["edits"] and not x.edits_allowed
+    x.decide(x.approval["id"] + 1, True, True)
+    assert not x.edits_allowed, "a stale click allowed every edit"
+    x.decide(x.approval["id"], True, True)
+    assert await first and await waiting and x.edits_allowed
+    assert not await asks("Write", "c.py") and "c.py" in x.messages[-1]["text"]
+    assert await asks("Bash", "") and await asks("Edit", ".env")
+    x.settings["folder"] = "/other"
+    assert not x.edits_allowed and await asks("Edit", "a.py"), "it followed the user to another project"
+    x.settings["folder"] = "/p"
+    x.ask_about_edits()
+    assert await asks("Edit", "a.py")
+    # a command's card can't switch it on, and a new conversation switches it off
+    running = asyncio.ensure_future(x.ask("Bash", {"command": "del x"}))
+    await until(lambda: x.approval)
+    assert not x.approval["edits"]
+    x.decide(x.approval["id"], True, True)
+    assert await running and not x.edits_allowed
+    x._edits_in = "/p"
+    assert x.edits_allowed
+    await x.new_conversation()
+    assert not x.edits_allowed
 
     # speaking "yes" cannot approve: the microphone doesn't open while a question waits
     x = make()

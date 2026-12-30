@@ -9,6 +9,7 @@ from pathlib import Path
 from voice import VoiceError, split_reply
 
 FREE_TOOLS = {"Read", "Glob", "Grep"}  # everything else waits for a click
+EDIT_TOOLS = {"Edit", "Write", "NotebookEdit"}
 INSTRUCTIONS = (
     "The user is talking to you by voice through a small desk speaker, and their words come from speech "
     "recognition, so expect misheard names and ask when a request is ambiguous. "
@@ -55,7 +56,22 @@ def describe(tool, data):
     return f"Use {tool}" + (f" on {path}" if path else ""), json.dumps(data, indent=2, ensure_ascii=False)
 
 
+def routine_edit(folder, tool, data):
+    """Whether "Allow all edits" covers this: a change to an ordinary file inside the project folder.
+    Names starting with a dot are left out, because .claude, .git and the like can make programs run."""
+    path = data.get("file_path") or data.get("notebook_path")
+    if tool not in EDIT_TOOLS or not folder or not path:
+        return False
+    try:
+        top = Path(folder).resolve()
+        parts = (top / str(path)).resolve().relative_to(top).parts  # also follows links
+    except (OSError, ValueError):
+        return False
+    return bool(parts) and not any(p.startswith(".") or ":" in p for p in parts)
+
+
 ALOUD = {"Bash": "run a command", "PowerShell": "run a command", "Write": "write a file", "Edit": "edit a file",
+         "NotebookEdit": "edit a notebook",
          "WebFetch": "open a web page", "WebSearch": "search the web"}
 
 

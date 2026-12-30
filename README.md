@@ -24,6 +24,8 @@ Tap to talk; it stops by itself when you do. Or hold the key and let go to send.
 
 Claude can read files in that folder freely. Anything else, such as editing a file or running a command, waits for you to click **Allow once**. Saying "yes" never approves anything.
 
+**Allow all edits in this conversation** lets Claude change files in the project folder without asking, until you press **Ask about edits again**, change folder or start a new conversation. Each change is listed. Commands, files outside the folder, and names that start with a dot (`.env`, `.git`, `.claude`) still ask.
+
 To keep talking without tapping, turn on **Listen again after each answer** under Settings. The microphone then opens after every answer and closes after 8 seconds of silence.
 
 Voice uses your own Claude Code login and counts toward the same usage limits. It is a separate conversation from any Claude Code window you have open. It understands English, and needs the native Claude Code (`claude.exe`), not the older npm one.
