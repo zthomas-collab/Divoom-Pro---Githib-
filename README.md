@@ -26,6 +26,8 @@ Claude can read files in that folder freely. Anything else, such as editing a fi
 
 Voice uses your own Claude Code login and counts toward the same usage limits. It is a separate conversation from any Claude Code window you have open. It understands English, and needs the native Claude Code (`claude.exe`), not the older npm one.
 
+Press **How to use** at the top of the dashboard for directions, buddy moods and fixes for common problems.
+
 ### The button on the Ditoo
 
 Under **Talk button on the Ditoo**, press **Choose button**, then press the button you want twice. From then on, tap it and speak; it stops by itself when you do. A tap never answers an approval.

@@ -183,7 +183,7 @@ class Dashboard:
             import webview
             self.window = webview.create_window(
                 "Ditoo", html=PAGE.read_text(encoding="utf-8"), js_api=self.api, width=980, height=760,
-                min_size=(420, 520), hidden=hidden, background_color="#14110F", text_select=True)
+                min_size=(420, 520), hidden=hidden, background_color="#d8d9db", text_select=True)
             self.window.events.closing += self._closing
             webview.start()
         except Exception:

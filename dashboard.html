@@ -5,9 +5,9 @@
 <title>Ditoo</title>
 <style>
 :root {
-  --desk: #dfe5de; --paper: #f3f6f2; --ink: #17251f; --soft: #4b5d55; --line: #b9c5bc;
-  --case: #2c5a4c; --case-dark: #1d4035; --key: #eef2ea; --key-edge: #aebbb0;
-  --jarvis: #d08a4e; --jarvis-edge: #8f5524; --good: #1f7a4d; --bad: #a8321f; --warn-bg: #fbe9d3;
+  --desk: #d8d9db; --paper: #f4f4f5; --ink: #1e1f22; --soft: #505359; --line: #b8babe; --edge: #7e8187;
+  --case: #5b5e64; --case-dark: #3f4247; --key: #ededee; --key-edge: #a6a8ad;
+  --orange: #f58220; --orange-edge: #944200; --tint: #ffd9b5; --tint-soft: #ffeedd; --bad: #a3201a;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
   --head: Bahnschrift, "DIN Alternate", "Segoe UI", sans-serif;
   --body: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
@@ -20,7 +20,7 @@ h1 { font-size: 24px; } h2 { font-size: 18px; }
 p { margin: 0; }
 button, select { font: inherit; color: inherit; }
 button:not(:disabled), select, summary { cursor: pointer; }
-:focus-visible { outline: 3px solid var(--jarvis-edge); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--orange-edge); outline-offset: 2px; }
 .app { display: grid; grid-template-columns: 336px minmax(0, 1fr); height: 100vh; }
 
 /* left: the device, then what it is connected to */
@@ -30,34 +30,34 @@ button:not(:disabled), select, summary { cursor: pointer; }
 .bezel { background: #000; border-radius: 12px; padding: var(--s3); position: relative; }
 canvas { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated; }
 .bezel p { position: absolute; inset: 0; display: grid; place-content: center; text-align: center;
-  padding: var(--s5); color: #cfdad3; }
+  padding: var(--s5); color: #d3d4d7; }
 .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); margin-top: var(--s4); }
 .key { background: var(--key); border: 0; border-radius: 7px; padding: var(--s2) var(--s1); font-family: var(--head);
   color: var(--ink); box-shadow: 0 4px 0 var(--key-edge); }
 .key:active:not(:disabled), .key[aria-pressed=true] { transform: translateY(3px); box-shadow: 0 1px 0 var(--key-edge); }
-.key[aria-pressed=true] { background: #cfe3d3; }
-.talk { grid-column: 1 / -1; margin-top: var(--s2); background: var(--jarvis); box-shadow: 0 5px 0 var(--jarvis-edge); padding: var(--s3);
+.key[aria-pressed=true] { background: var(--tint); }
+.talk { grid-column: 1 / -1; margin-top: var(--s2); background: var(--orange); box-shadow: 0 5px 0 var(--orange-edge); padding: var(--s3);
   font-size: 18px; min-height: 72px; touch-action: none; user-select: none; position: relative; overflow: hidden; }
 .talk small { display: block; font: 13px var(--body); }
-.talk:active:not(:disabled), .talk.on { transform: translateY(4px); box-shadow: 0 1px 0 var(--jarvis-edge); background: var(--jarvis); }
-.talk:disabled { opacity: 1; background: #b9a998; box-shadow: 0 5px 0 #7d6d5c; }
+.talk:active:not(:disabled), .talk.on { transform: translateY(4px); box-shadow: 0 1px 0 var(--orange-edge); background: var(--orange); }
+.talk:disabled { opacity: 1; background: var(--key-edge); box-shadow: 0 5px 0 var(--case-dark); }
 .talk i { position: absolute; left: 0; bottom: 0; height: 6px; width: 100%; background: var(--ink); transform: scaleX(0);
   transform-origin: left; }
 
 .buddies { margin-top: var(--s5); }
 .buddies > div:first-of-type { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s2); margin-top: var(--s2); }
 .buddy { background: #000; border: 3px solid transparent; border-radius: 9px; padding: 5px; aspect-ratio: 1; }
-.buddy[aria-pressed=true] { border-color: var(--jarvis); box-shadow: 0 0 0 2px var(--jarvis-edge); }
+.buddy[aria-pressed=true] { border-color: var(--orange); box-shadow: 0 0 0 2px var(--orange-edge); }
 .links { margin: var(--s5) 0 0; }
 .links > div { padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
 .links dt { font-family: var(--head); font-weight: 600; }
 .links dd { margin-bottom: 0; margin-left: 0; color: var(--soft); overflow-wrap: anywhere; }
 .links dd:not(.row) { margin-top: 0; }
 .links select { width: 100%; margin-top: var(--s1); }
-select, .plain { background: var(--paper); border: 1px solid #7f9186; border-radius: 5px; padding: 5px 10px; }
+select, .plain { background: var(--paper); border: 1px solid var(--edge); border-radius: 5px; padding: 5px 10px; }
 .plain:hover:not(:disabled) { background: #fff; }
 .row { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); align-items: center; }
-.ok { color: var(--good) !important; } .bad { color: var(--bad) !important; }
+.ok { color: var(--orange-edge) !important; } .bad { color: var(--bad) !important; }
 details { padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
 summary { font-family: var(--head); font-weight: 600; }
 details ul { list-style: none; margin: var(--s2) 0 0; padding: 0; max-height: 180px; overflow-y: auto; color: var(--soft); }
@@ -66,24 +66,34 @@ details label { display: flex; gap: var(--s2); margin-top: var(--s2); align-item
 
 /* right: the conversation */
 .main { background: var(--paper); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.top { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); align-items: center; padding: var(--s5) var(--s5) var(--s4); }
-.top h1 { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.top { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; padding: var(--s5) var(--s5) var(--s4); }
+.top h1 { flex: 1 1 120px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .log { flex: 1; overflow-y: auto; padding: 0 var(--s5) var(--s5); }
 .log > div { max-width: 68ch; margin-top: var(--s4); white-space: pre-wrap; overflow-wrap: anywhere; }
-.log .you { width: fit-content; background: #dcebe0; border-radius: 12px 12px 3px 12px; padding: var(--s2) var(--s3); margin-left: auto; }
+.log .you { width: fit-content; background: var(--tint); border-radius: 12px 12px 3px 12px; padding: var(--s2) var(--s3); margin-left: auto; }
 .log .note { color: var(--soft); }
 .setup { padding: 0 var(--s5) var(--s5); overflow-y: auto; }
 .setup ol { list-style: none; margin: var(--s4) 0 0; padding: 0; max-width: 60ch; }
 .setup li { display: grid; grid-template-columns: 32px 1fr; padding: var(--s3) 0; border-top: 1px solid var(--line); }
 .setup li > b { font-family: var(--head); font-size: 18px; }
 .setup li p { color: var(--soft); }
+.guide { flex: 1; overflow-y: auto; padding: 0 var(--s5) var(--s6); }
+.guide > * { max-width: 64ch; }
+.guide h2 { margin-top: var(--s5); }
+.guide > h2:first-child { margin-top: 0; }
+.guide p, .guide ol, .guide ul, .guide dl { margin: var(--s2) 0 0; }
+.guide ol, .guide ul { padding-left: 22px; }
+.guide li { margin-top: var(--s1); }
+.guide li::marker { color: var(--orange-edge); font-weight: 600; }
+.guide dl > div { display: grid; grid-template-columns: 150px 1fr; gap: var(--s3); padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.guide dt { font-weight: 600; } .guide dd { margin: 0; }
 .error { margin: 0 var(--s5) var(--s4); color: var(--bad); }
-.ask { background: var(--warn-bg); border-top: 3px solid var(--jarvis); padding: var(--s4) var(--s5); }
+.ask { background: var(--tint-soft); border-top: 3px solid var(--orange); padding: var(--s4) var(--s5); }
 .ask h2 { overflow-wrap: anywhere; }
-.ask pre { font: 13px/1.5 Consolas, monospace; background: #fff; border: 1px solid #dcc3a2; border-radius: 5px; margin: var(--s3) 0;
+.ask pre { font: 13px/1.5 Consolas, monospace; background: #fff; border: 1px solid var(--line); border-radius: 5px; margin: var(--s3) 0;
   padding: var(--s3); max-height: 34vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.primary { background: var(--case); color: #fff; border: 1px solid var(--case); border-radius: 5px; padding: 5px 14px; }
-.primary:hover:not(:disabled) { background: var(--case-dark); }
+.primary { background: var(--orange); border: 1px solid var(--orange-edge); border-radius: 5px; padding: 5px 14px; }
+.primary:hover:not(:disabled) { background: var(--tint); }
 button:disabled { cursor: default; } .plain:disabled, .primary:disabled, .key:disabled:not(.talk) { opacity: .6; }
 @media (max-width: 760px) {
   .app { display: block; height: auto; } .side { padding-bottom: 0; } .device { max-width: 320px; margin: auto; }
@@ -125,9 +135,57 @@ button:disabled { cursor: default; } .plain:disabled, .primary:disabled, .key:di
   </aside>
   <main class="main">
     <div class="top"><h1 id="title">Set up voice</h1>
-      <button class="plain" id="folder">Change folder</button><button class="plain" id="fresh">New conversation</button>
+      <button class="plain" id="help" aria-expanded="false" aria-controls="guide">How to use</button><button class="plain" id="folder">Change folder</button><button class="plain" id="fresh">New conversation</button>
       <button class="plain" id="stop">Stop</button></div>
     <section class="setup" id="setup"><ol id="steps"></ol></section>
+    <section class="guide" id="guide" tabindex="0" aria-label="How to use" hidden>
+      <h2>Talk to Claude</h2>
+      <ol>
+        <li>Hold the orange key<span id="guideHotkey"></span>.</li>
+        <li>Say what you want, like “run the tests” or “what does this project do?”</li>
+        <li>Let go. Claude works in your project folder, then your Ditoo says a short answer. The full answer is written here.</li>
+      </ol>
+      <p>Hold the key while it's speaking to interrupt. Press <b>Stop</b> to cancel. Press <b>New conversation</b> when you change topic. Voice understands English.</p>
+
+      <h2>Talk with a button on the Ditoo</h2>
+      <ol>
+        <li>Under <b>Talk button on the Ditoo</b>, press <b>Choose button</b> and wait until it asks for your button.</li>
+        <li>Press the button you want on the Ditoo, then press it again when asked.</li>
+        <li>From then on, tap it once and speak. It stops by itself when you do.</li>
+      </ol>
+      <p>Some buttons only work inside the Ditoo. If nothing arrives, choose another one.</p>
+
+      <h2>When Claude needs your OK</h2>
+      <p>Claude can read files in your project folder by itself. For anything else, such as changing a file or running a command, it stops and shows you exactly what it wants to do. Click <b>Allow once</b> or <b>Don't allow</b>. Your voice and the Ditoo's button can never approve anything.</p>
+
+      <h2>What your buddy is telling you</h2>
+      <dl>
+        <div><dt>Looking around</dt><dd>Claude is working.</dd></div>
+        <div><dt>Flashing !</dt><dd>Claude needs you.</dd></div>
+        <div><dt>Celebrating</dt><dd>Claude Code finished.</dd></div>
+        <div><dt>Blue at the sides</dt><dd>It's listening to you.</dd></div>
+        <div><dt>Heart</dt><dd>You approved something quickly.</dd></div>
+        <div><dt>Dizzy</dt><dd>Something went wrong with voice. The reason is shown in this window.</dd></div>
+        <div><dt>Asleep</dt><dd>Nothing has happened for 30 minutes.</dd></div>
+      </dl>
+      <p>To see it react to Claude Code sessions outside this window too, turn on <b>Buddy reacts to Claude Code</b> under Settings.</p>
+
+      <h2>Choose what the Ditoo shows</h2>
+      <dl>
+        <div><dt>Meter</dt><dd>How much of your Claude usage is gone. Settings switches between 5-hour and weekly.</dd></div>
+        <div><dt>Buddy</dt><dd>Your buddy. Click a picture to change it, or add your own with <b>Add from folder</b>.</dd></div>
+        <div><dt>Clock</dt><dd>The Ditoo's own clock.</dd></div>
+      </dl>
+
+      <h2>If something isn't working</h2>
+      <dl>
+        <div><dt>Screen not connected</dt><dd>Turn the Ditoo on, close the Divoom phone app, then press <b>Reconnect</b>.</dd></div>
+        <div><dt>No sound</dt><dd>In Windows Bluetooth settings, connect DitooPro-audio. Press <b>Look for devices</b>, then <b>Test speaker</b>.</dd></div>
+        <div><dt>It can't hear you</dt><dd>Choose the Ditoo under <b>Microphone</b> and watch the bar on the orange key move as you speak.</dd></div>
+        <div><dt>Claude isn't signed in</dt><dd>Open a terminal, run <code>claude</code>, and sign in.</dd></div>
+      </dl>
+      <p>Closing this window keeps the app running next to the Windows clock. Click its icon there to open it again.</p>
+    </section>
     <section class="log" id="log" aria-live="polite" tabindex="0" aria-label="Conversation"></section>
     <p class="error" id="error" role="alert"></p>
     <section class="ask" id="ask" role="alertdialog" aria-labelledby="askTitle" hidden><h2 id="askTitle"></h2><pre id="askDetail" tabindex="0"></pre>
@@ -232,6 +290,7 @@ function drawButton(s) {
   $("forgetButton").hidden = !b.set || b.learning;
 }
 
+let guide = false;  // the directions are open
 const TALK = { idle: "Hold to talk", listening: "Listening", transcribing: "Writing it down", thinking: "Claude is working",
   asking: "Needs your OK", speaking: "Hold to interrupt" };
 
@@ -267,13 +326,17 @@ function draw(s) {
     : v.state === "idle" ? (s.hotkey ? `or hold ${s.hotkey}` : "Ctrl+Alt+J is used by another app") : "";
   $("level").style.transform = `scaleX(${v.state === "listening" ? Math.min(1, v.level * 2) : 0})`;
 
-  $("setup").hidden = ready;
-  $("log").hidden = !ready;
-  $("title").textContent = ready ? s.settings.folder.split(/[\\/]/).filter(Boolean).pop() || s.settings.folder : "Set up voice";
-  $("title").title = s.settings.folder;
-  $("folder").hidden = !ready;
+  $("setup").hidden = guide || ready;
+  $("log").hidden = guide || !ready;
+  $("guide").hidden = !guide;
+  $("help").textContent = guide ? "Close guide" : "How to use";
+  $("help").setAttribute("aria-expanded", guide);
+  $("guideHotkey").textContent = s.hotkey ? `, or ${s.hotkey} from any window` : "";
+  $("title").textContent = guide ? "How to use" : ready ? s.settings.folder.split(/[\\/]/).filter(Boolean).pop() || s.settings.folder : "Set up voice";
+  $("title").title = guide ? "" : s.settings.folder;
+  $("folder").hidden = guide || !ready;
   $("folder").disabled = v.state !== "idle";
-  $("fresh").hidden = !ready || !v.messages.length;
+  $("fresh").hidden = guide || !ready || !v.messages.length;
   $("stop").hidden = v.state === "idle";
   when("steps", todo, drawSteps);
   when("messages", v.messages, list => {
@@ -301,6 +364,7 @@ for (const [id, method] of Object.entries({ reconnect: "reconnect", testScreen: 
   $(id).onclick = () => api()[method]();
 document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => api().choose("mode", b.dataset.mode));
 for (const id of ["input", "output", "window"]) $(id).onchange = e => api().choose(id, e.target.value);
+$("help").onclick = async () => { guide = !guide; draw(await api().state()); if (guide) $("guide").scrollTop = 0; };
 $("hooks").onchange = () => api().toggle_hooks();
 $("startup").onchange = () => api().toggle_startup();
 $("allow").onclick = e => api().decide(+e.target.dataset.id, true);
