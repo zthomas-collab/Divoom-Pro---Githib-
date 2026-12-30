@@ -112,7 +112,7 @@ async def main():
     assert not taps
     x.event("media", "playpause")
     assert taps == [1]
-    x.forget()
+    x.use(None)
     assert media[-1] is False
     x, *_ = await learn([("media", "playpause"), press[0]], [("media", "playpause"), press[1]])
     assert x.binding["kind"] == "ble"
@@ -128,5 +128,43 @@ async def main():
     for bad in ("x", {}, {"kind": "ble", "bytes": "zz", "mask": "1"}, {"kind": "ble", "bytes": "01", "mask": "0"}, 5):
         assert k.TalkButton(bad, None, lambda _: None).binding is None
 
+async def reports():
+    clock, light = bytes([0, 0, 0, 0x4A, 0, 0x7F, 80]), bytes([1, 0, 0, 0x4A, 0, 0x7F, 80])
+    taps = []
+    x = k.TalkButton(k.SUN, lambda: taps.append(1), lambda _: None)
+    assert x.needs_reports and k.valid(json.loads(json.dumps(k.SUN)))
+    x.report(light)  # already showing the light when we connected
+    x.report(light)
+    x.report(clock)
+    x.report(clock[:6] + b"\x32")  # someone dimmed it
+    assert not taps
+    x.report(light)
+    assert taps == [1]
+    x.we_changed_it()
+    x._last = 0
+    x.report(light)
+    x.report(clock)
+    x.report(light)
+    assert taps == [1], "our own change counted as a press"
+    x._ignore_until = 0
+    x.report(clock)
+    x.report(light)
+    assert taps == [1, 1]
+    x.use(None)
+    assert not x.needs_reports
+
+    # learning a key that only shows up in the report
+    restored = []
+    x = k.TalkButton(None, lambda: None, lambda _: None, lambda: (restored.append(1), x.report(clock)))
+    task = asyncio.ensure_future(x.learn())
+    x.report(clock)
+    for phase in ("first", "second"):
+        while x.prompt != k.PROMPTS[phase]:
+            await asyncio.sleep(0.01)
+        x.report(light)
+    await task
+    assert x.binding == k.SUN and len(restored) == 2, (x.binding, x.prompt)
+
 asyncio.run(main())
+asyncio.run(reports())
 print("ok")

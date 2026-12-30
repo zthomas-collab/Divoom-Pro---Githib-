@@ -24,6 +24,7 @@ from bleak import BleakClient, BleakScanner
 from PIL import Image
 
 from buddies import Buddies
+from talk_button import SUN
 
 DATA = Path(os.environ["LOCALAPPDATA"]) / "DitooTray"  # survives upgrades of the installed app
 SETTINGS = DATA / "settings.json"
@@ -36,7 +37,7 @@ NOTIFY = "49535343-1e4d-4bd9-ba61-23c647249616"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 REFRESH_S = 300
 DEFAULTS = {"mode": "meter", "window": "session", "folder": "", "input": "", "output": "",
-            "buddy": "capybara", "button": None}
+            "buddy": "capybara", "talk_button": SUN}
 CLOCK = bytes([0, 1, 0, 1, 0, 0, 0, 255, 255, 255])
 
 LOGO = [
@@ -152,6 +153,9 @@ class App:
             self.settings.update(json.loads(SETTINGS.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             pass
+        learned = self.settings.pop("button", None)  # where 1.2.0 and earlier kept it
+        if learned:
+            self.settings["talk_button"] = learned
         self.status = "Searching for Ditoo"
         self.usage = {}
         self.usage_at = 0.0
@@ -171,6 +175,8 @@ class App:
         self.buddies = Buddies(DATA / "buddies")
         self.button = None  # the Ditoo button that starts a conversation
         self.redraw_at = 0.0
+        self.leave_light = False  # the sun key put the Ditoo in light mode; take it out again
+        self.asked_at = 0.0  # since when the Ditoo has left our question about its screen unanswered
         self.started = threading.Event()  # the loop is running and the assistant exists
 
     # ---- Bluetooth (runs in its own thread) ----
@@ -186,12 +192,23 @@ class App:
 
     def on_notify(self, _char, data):
         # reply: 01 LEN 04 33 55 NUMBER(4) ...  is the acknowledgement
-        if self.button and b"\x04\x33\x55" not in bytes(data):
+        report = re.search(rb"\x04\x46\x55(.{1,7})", bytes(data), re.S)  # mode, 5 unknown bytes, brightness
+        if report:
+            self.asked_at = 0.0
+            if self.button:
+                self.button.report(report[1])
+        elif self.button and b"\x04\x33\x55" not in bytes(data):
             self.button.event("ble", bytes(data))
         for m in re.finditer(rb"\x04\x33\x55(.{4})", bytes(data), re.S):
             future = self.acks.pop(int.from_bytes(m[1], "little"), None)
             if future and not future.done():
                 future.set_result(None)
+
+    async def ask_what_shows(self, client):
+        """The answer arrives in on_notify. Not waited for: a Ditoo that never answers must still work."""
+        self.asked_at = self.asked_at or time.monotonic()
+        self.number = (self.number + 1) & 0xFFFFFFFF
+        await client.write_gatt_char(WRITE, envelope(self.number, 0x46, b""), response=False)
 
     async def send(self, client, cmd, payload):
         self.number = (self.number + 1) & 0xFFFFFFFF
@@ -274,16 +291,28 @@ class App:
         """Keep the screen up to date until the link drops or a reconnect is asked for."""
         async with BleakClient(device, timeout=20) as client:
             await client.start_notify(NOTIFY, self.on_notify)
-            self.connected, self.problem = True, ""
+            self.connected, self.problem, self.asked_at = True, "", 0.0
             self.note("Connected")
+            if self.button:
+                self.button.we_changed_it()  # whatever it shows now was not a press
             try:
                 shown, sent_at = None, 0.0
                 while client.is_connected and not self.retry.is_set():
+                    # asked just before drawing, or our next picture would hide that the sun key was pressed
+                    if self.button and self.button.needs_reports and (self.settings["folder"] or self.button.learning):
+                        await self.ask_what_shows(client)
                     cmd, payload, label = await self.screen()
+                    if self.leave_light:
+                        self.leave_light = False
+                        self.button.we_changed_it()
+                        await self.send(client, 0x45, CLOCK)
+                        shown = None
                     if self.redraw_at and time.monotonic() >= self.redraw_at:
                         shown, self.redraw_at = None, 0.0
                     # resend now and then in case the device's own buttons changed the screen
                     if cmd and ((cmd, payload) != shown or time.monotonic() - sent_at >= REFRESH_S):
+                        if self.button and (shown is None or shown[0] != cmd):
+                            self.button.we_changed_it()
                         await self.send(client, cmd, payload)
                         shown, sent_at = (cmd, payload), time.monotonic()
                         if label == "Testing the screen":
@@ -303,16 +332,21 @@ class App:
         from media_keys import MediaKeys
         from talk_button import TalkButton
 
+        def restore():
+            self.leave_light = True
+
         def pressed():
+            if self.button.binding["kind"] == "state":
+                restore()
             # the Ditoo also does whatever the button normally does, which can change its screen
             self.redraw_at = time.monotonic() + 1
             asyncio.ensure_future(self.assistant.tap())
         keys = MediaKeys(lambda key: self.loop.call_soon_threadsafe(self.button.event, "media", key))
-        self.button = TalkButton(self.settings["button"], pressed, keys.listen)
+        self.button = TalkButton(self.settings["talk_button"], pressed, keys.listen, restore)
 
     async def learn_button(self):
         if await self.button.learn():
-            self.set("button", self.button.binding)
+            self.set("talk_button", self.button.binding)
         self.redraw_at = time.monotonic() + 1
 
     def reconnect(self):

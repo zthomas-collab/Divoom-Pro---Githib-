@@ -62,10 +62,87 @@ async def screens():
 
     # messages from the Ditoo reach the button, except its replies to our own pictures
     got = []
-    app.button = SimpleNamespace(event=lambda *e: got.append(e))
+    app.button = SimpleNamespace(event=lambda *e: got.append(e), report=lambda r: got.append(r))
     app.on_notify(None, bytearray(b"\x01\x08\x00\x04\x33\x55\x01\x00\x00\x00"))
     app.on_notify(None, bytearray(b"\x01\x05\x00\x99"))
     assert got == [("ble", b"\x01\x05\x00\x99")]
+    app.on_notify(None, bytearray(b"\x01\x1a\x00\x04\x46\x55\x01\x00\x00\x4a\x00\x7f\x50\x7f\x01"))
+    assert got[-1] == b"\x01\x00\x00\x4a\x00\x7f\x50"
+
+
+class Ditoo:
+    """A pretend Ditoo Pro: the sun key switches it to its light and tells nobody."""
+    def __init__(self, answers):
+        self.answers, self.mode, self.mtu_size, self.is_connected, self.commands = answers, 0, 247, True, []
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_):
+        pass
+
+    async def start_notify(self, _, heard):
+        self.heard = heard
+
+    async def write_gatt_char(self, _, data, response):
+        if data[:4] != b"\xfe\xef\xaa\x55":
+            self.rest -= len(data)  # the rest of a long message
+            if self.rest <= 0:
+                self.reply(self.number)
+            return
+        self.number, cmd = data[7:11], data[11]
+        self.commands.append(cmd)
+        self.rest = int.from_bytes(data[4:6], "little") + 6 - len(data)
+        if cmd == 0x46:
+            if self.answers:
+                self.later(b"\x01\x1a\x00\x04\x46\x55" + bytes([self.mode, 0, 0, 0x4A, 0, 0x7F, 80, 0x7F]))
+            return
+        if cmd == 0x45:
+            self.mode = data[12]
+        if self.rest <= 0:
+            self.reply(self.number)
+
+    def reply(self, number):
+        self.later(b"\x01\x0b\x00\x04\x33\x55" + number)
+
+    def later(self, data):
+        asyncio.get_running_loop().call_later(0.02, self.heard, None, bytearray(data))
+
+
+async def sun_key(answers):
+    """The real link code against the pretend Ditoo, with an animated buddy redrawing all the time."""
+    ditoo = Ditoo(answers)
+    app = t.App()
+    app.set = lambda *_: None
+    app.settings.update(mode="jarvis", folder="x", talk_button=t.SUN)
+    app.loop, app.retry, taps = asyncio.get_running_loop(), asyncio.Event(), []
+
+    async def tap():
+        taps.append(1)
+    app.assistant = SimpleNamespace(state="idle", moment=("", 0.0), tap=tap)
+    app.connect_button()
+    link = asyncio.ensure_future(app.serve(ditoo))
+    await asyncio.sleep(2.2)
+    assert not taps and app.connected, "pressed by itself"
+    for presses in (1, 2):
+        ditoo.mode = 1
+        await asyncio.sleep(2.2)
+        assert len(taps) == (presses if answers else 0), taps
+        assert not answers or ditoo.mode == 0, "left in light mode"
+    assert not link.done(), "a Ditoo that never answers must keep working"
+    assert bool(app.asked_at) != answers
+    app.settings["folder"], ditoo.commands = "", []  # voice not set up: leave the key alone
+    await asyncio.sleep(1.1)
+    assert 0x46 not in ditoo.commands
+    app.retry.set()
+    await link
 
 asyncio.run(screens())
+
+
+async def both():
+    t.BleakClient = lambda device, **_: device
+    await asyncio.gather(sun_key(True), sun_key(False))
+
+asyncio.run(both())
 print("ok")

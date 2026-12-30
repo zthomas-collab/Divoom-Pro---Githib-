@@ -1,17 +1,22 @@
 """A button on the Ditoo that starts a conversation.
 
-Nobody documents what the Ditoo's buttons send, so the app learns it: the user presses one twice, and
-whatever arrives both times becomes the button. A press can reach the PC over the screen link
-(Bluetooth LE notifications) or as a media key (the sound link).
+The sun (lighting) key is the default. It sends nothing, but it switches the Ditoo to its light, and the
+Ditoo says what it is showing when asked. This app never shows the light, so a change to it is a press.
+
+Any other button is learned: the user presses it twice, and whatever happens both times becomes the
+button. A press can show up in that report, as a message over the screen link, or as a media key.
 """
 import asyncio
 import logging
 import time
 
+SUN = {"kind": "state", "index": 0, "value": 1}  # the report's first byte is what is showing; 1 is the light
+
 PROMPTS = {
     "wait": "Hands off the Ditoo for a moment.",
     "first": "Now press the Ditoo button you want to use.",
-    "second": "Got it. Press the same button once more.",
+    "between": "Got it. One moment.",
+    "second": "Press the same button once more.",
 }
 NOTHING = ("Nothing arrived from that button. Try another one, such as the lever. "
            "Some buttons only work inside the Ditoo.")
@@ -28,9 +33,21 @@ def pattern(first, second):
     return {"kind": "ble", "bytes": first.hex(), "mask": "".join("1" if m else "0" for m in mask)}
 
 
+def change(first, second):
+    """The value that both presses changed the same byte of the Ditoo's report to, or None."""
+    for i, values in enumerate(zip(*first, *second)):
+        before, after, before_2, after_2 = values
+        if after == after_2 and before != after and before_2 != after_2:
+            return {"kind": "state", "index": i, "value": after}
+    return None
+
+
 def matches(binding, kind, value):
     if not binding or binding["kind"] != kind:
         return False
+    if kind == "state":
+        i, (before, after) = binding["index"], value
+        return i < min(len(before), len(after)) and before[i] != after[i] == binding["value"]
     if kind == "media":
         return binding["key"] == value
     known = bytes.fromhex(binding["bytes"])
@@ -43,6 +60,8 @@ def valid(binding):
     try:
         if binding["kind"] == "media":
             return isinstance(binding["key"], str)
+        if binding["kind"] == "state":
+            return isinstance(binding["index"], int) and binding["index"] >= 0 and isinstance(binding["value"], int)
         return binding["kind"] == "ble" and "1" in binding["mask"] \
             and len(bytes.fromhex(binding["bytes"])) == len(binding["mask"])
     except (KeyError, TypeError, ValueError):
@@ -53,16 +72,34 @@ class TalkButton:
     """`pressed` is called on the event loop. `listen_media(on)` switches the media keys on and off."""
     QUIET, BURST, PATIENCE = 2.0, 0.8, 15.0
 
-    def __init__(self, binding, pressed, listen_media):
+    def __init__(self, binding, pressed, listen_media, restore=lambda: None):
         self.binding = binding if valid(binding) else None
         self.pressed = pressed
         self.listen_media = listen_media
+        self.restore = restore  # puts our own screen back, so that a second press changes it again
+        self._report = None
+        self._ignore_until = 0.0
         self.prompt = ""  # what to do next while learning, or how it ended
         self.learning = False
         self._heard = None
         self._last = 0.0
         if self.binding and self.binding["kind"] == "media":
             listen_media(True)
+
+    @property
+    def needs_reports(self):
+        return self.learning or bool(self.binding and self.binding["kind"] == "state")
+
+    def report(self, data):
+        """What the Ditoo says it is showing. Only changes that we did not cause are presses."""
+        before, self._report = self._report, data
+        if before != data:
+            logging.warning("Ditoo reports %s", data.hex(" "))  # rare, and the only way to diagnose a dead key
+        if before is not None and before != data and time.monotonic() >= self._ignore_until:
+            self.event("state", (before, data))
+
+    def we_changed_it(self):
+        self._report, self._ignore_until = None, time.monotonic() + 1
 
     def event(self, kind, value):
         """Something arrived from the Ditoo or the media keys."""
@@ -82,7 +119,8 @@ class TalkButton:
                 event = await asyncio.wait_for(self._heard.get(), wait)
             except asyncio.TimeoutError:
                 return events
-            if not any(event[0] == k and (event[1] == v or (k == "ble" and pattern(event[1], v))) for k, v in known):
+            if not any(event[0] == k and (event[1] == v or (k == "ble" and pattern(event[1], v))
+                                          or (k == "state" and event[1][1] == v[1])) for k, v in known):
                 events.append(event)
                 wait = self.BURST
 
@@ -103,9 +141,15 @@ class TalkButton:
             if not first:
                 self.prompt = NOTHING
                 return None
+            self.prompt = PROMPTS["between"]
+            self.restore()
+            await asyncio.sleep(self.QUIET)
+            while not self._heard.empty():
+                self._heard.get_nowait()
             self.prompt = PROMPTS["second"]
             second = await self._press(chatter)
             found = [pattern(a, b) for ka, a in first for kb, b in second if ka == kb == "ble"]
+            found += [change(a, b) for ka, a in first for kb, b in second if ka == kb == "state"]
             # the screen link is preferred, because then the keyboard's media keys keep working
             found += [{"kind": "media", "key": a} for ka, a in first if ka == "media" and (ka, a) in second]
             found = [f for f in found if f]
@@ -114,6 +158,7 @@ class TalkButton:
                 return None
             self.binding = found[0]
             self.prompt = ""
+            self.restore()
             return self.binding
         except Exception:
             logging.exception("could not learn the button")
@@ -124,6 +169,6 @@ class TalkButton:
             self._last = time.monotonic()
             self.listen_media(bool(self.binding and self.binding["kind"] == "media"))
 
-    def forget(self):
-        self.binding, self.prompt = None, ""
+    def use(self, binding):
+        self.binding, self.prompt, self._report = binding, "", None
         self.listen_media(False)
