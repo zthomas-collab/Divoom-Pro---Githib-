@@ -1,4 +1,8 @@
 """Run: .venv\\Scripts\\python test_ditoo_tray.py"""
+import asyncio
+import time
+from types import SimpleNamespace
+
 import ditoo_tray as t
 
 # the header the Ditoo acknowledges: 01, then a 4-byte packet number
@@ -27,4 +31,34 @@ mine = {"model": "x", "hooks": {"Stop": [{"hooks": [{"type": "command", "command
 on = t.with_hooks(t.with_hooks(mine, '"C:/a/DitooTray.exe"'), '"C:/a/DitooTray.exe"')
 assert len(on["hooks"]["Stop"]) == 2 and len(on["hooks"]["UserPromptSubmit"]) == 1
 assert t.with_hooks(on, None) == mine
+
+# voice poses win over the chosen screen, and only while a conversation runs
+assert t.voice_pose("idle", 0) is None and t.voice_pose("listening", 0) == "listen"
+assert t.voice_pose("speaking", 0) == "talk" and t.voice_pose("speaking", 0.5) == "idle"
+assert len(t.test_pattern()) == 256 and len(set(t.test_pattern())) == 4
+assert "Bluetooth is off" in t.explain(OSError("The device is not ready for use"))
+assert "stopped answering" in t.explain(asyncio.TimeoutError())
+
+
+async def screens():
+    app = t.App()
+    app.settings = dict(t.DEFAULTS, mode="clock")
+    assert (await app.screen())[2] == "Clock" and app.pixels is None
+    app.assistant = SimpleNamespace(state="listening")
+    assert (await app.screen())[2] == "Jarvis: listening" and app.pixels == t.jarvis("listen")
+    app.test_screen()
+    assert app.test_result == "Connect the Ditoo first."
+    assert (await app.screen())[2] == "Testing the screen"
+
+    # reading usage takes seconds: the screen must not wait for it
+    app = t.App()
+    app.settings = dict(t.DEFAULTS)
+    t.read_usage = lambda: time.sleep(0.3) or {"session": 42.0}
+    before = time.monotonic()
+    app.usage_at = -t.REFRESH_S
+    assert (await app.screen())[2] == "Reading usage" and time.monotonic() - before < 0.2
+    await app.reading
+    assert (await app.screen())[2] == "5-hour 42%"
+
+asyncio.run(screens())
 print("ok")

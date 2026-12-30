@@ -1,7 +1,7 @@
 [Setup]
 AppId=DitooTray
 AppName=Ditoo Tray
-AppVersion=1.0.0
+AppVersion=1.1.0
 DefaultDirName={autopf}\DitooTray
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -24,7 +24,7 @@ Source: "dist\DitooTray\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversio
 Name: "{autoprograms}\Ditoo Tray"; Filename: "{app}\DitooTray.exe"
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "DitooTray"; ValueData: """{app}\DitooTray.exe"""; Tasks: startup
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "DitooTray"; ValueData: """{app}\DitooTray.exe"" --background"; Tasks: startup
 
 [Run]
 Filename: "{app}\DitooTray.exe"; Parameters: "--install-hooks"; Tasks: hooks

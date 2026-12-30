@@ -1,24 +1,42 @@
 # Ditoo Tray
 
-A small Windows taskbar app for the Divoom Ditoo Pro 16x16 screen, over Bluetooth LE.
+A Windows taskbar app and dashboard for the Divoom Ditoo Pro: Claude on its 16x16 screen, and Claude Code by voice through its speaker and microphone.
 
 - **Claude usage meter:** the Claude starburst, with your 5-hour or weekly usage around the edge.
 - **Jarvis:** a capybara who reacts to Claude Code: he looks around while it works, smiles when it finishes and blinks `!` when it needs you.
 - **Clock:** the device's own clock.
+- **Dashboard:** shows whether the screen and sound are connected, what went wrong and how to fix it, and a connection history.
+- **Voice:** hold the key or Ctrl+Alt+J, talk to Claude Code, and hear the answer.
 
 ## Install
 
 Download `DitooTraySetup.exe` from [Releases](../../releases/latest) and run it. No Python or admin rights needed. The installer is not code-signed, so Windows may show a "Windows protected your PC" warning.
 
-Turn the Ditoo on and close the Divoom phone app. You don't need to pair it in Windows. Right-click the tray icon to choose what it shows.
+Turn the Ditoo on and close the Divoom phone app. You don't need to pair it in Windows. The dashboard opens and walks you through setup; closing it keeps the app in the tray.
+
+## Voice
+
+1. In Windows Bluetooth settings, add `DitooPro-audio`. This is separate from the screen. If Windows doesn't list its microphone, choose any other one in the dashboard.
+2. Download the speech model (480 MB, once). Your speech is turned into text on your PC and is never saved or uploaded; the text goes to Claude.
+3. Choose the project folder Claude should work in. Pick one you trust, because that project's Claude Code settings are used.
+
+Hold to talk, let go to send. Jarvis says a short summary and the full answer appears in the dashboard.
+
+Claude can read files in that folder freely. Anything else, such as editing a file or running a command, waits for you to click **Allow once**. Saying "yes" never approves anything.
+
+Voice uses your own Claude Code login and counts toward the same usage limits. It is a separate conversation from any Claude Code window you have open. It understands English, and needs the native Claude Code (`claude.exe`), not the older npm one.
+
+## Claude Code reactions
 
 The usage meter and Jarvis's reactions need [Claude Code](https://claude.com/claude-code). Turning reactions on adds four hooks to `~/.claude/settings.json` (a backup is kept); uninstalling removes them.
 
-Tested on a Ditoo Pro with Windows 11.
+The screen was tested on a Ditoo Pro with Windows 11. Voice through the Ditoo's own microphone has not been tested on the device yet.
+
+If voice misbehaves, run `DitooTray.exe --self-test`; it writes `self-test.json` next to `ditoo_tray.log` in `%LOCALAPPDATA%\DitooTray`.
 
 ## Build from source
 
-Needs Python 3.10+ and [Inno Setup 6](https://jrsoftware.org/isinfo.php).
+Needs 64-bit Python 3.11+ and [Inno Setup 6](https://jrsoftware.org/isinfo.php).
 
 ```powershell
 python -m venv .venv

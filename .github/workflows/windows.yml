@@ -1,0 +1,52 @@
+name: Windows build
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: |
+          python -m venv .venv
+          .venv\Scripts\pip install -q -r requirements.txt
+          if (-not (Get-ChildItem "C:\Program Files (x86)\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
+          npm install -g @anthropic-ai/claude-code
+      - name: Test and build the installer
+        run: .\build.ps1
+      - name: Speech and Claude Code in the packaged app
+        run: |
+          Start-Process dist\DitooTray\DitooTray.exe --self-test -Wait
+          $r = Get-Content $env:LOCALAPPDATA\DitooTray\self-test.json -Raw
+          $r
+          $r = $r | ConvertFrom-Json
+          if ($r.speech -notmatch "(?i)run the tests") { throw "speech round trip failed" }
+          if ($r.claude -notmatch "signed in") { throw "Claude Code was not reached" }
+      - name: Open the dashboard in the packaged app
+        run: |
+          New-Item -ItemType Directory -Force shots | Out-Null
+          $app = Start-Process dist\DitooTray\DitooTray.exe -PassThru
+          Start-Sleep 25
+          .venv\Scripts\python -c "from PIL import ImageGrab; ImageGrab.grab().save('shots/dashboard.png')"
+          $app.Refresh()
+          "window: '$($app.MainWindowTitle)'  exited: $($app.HasExited)"
+          Get-Content $env:LOCALAPPDATA\DitooTray\ditoo_tray.log
+          if ($app.HasExited -or $app.MainWindowTitle -ne "Ditoo") { throw "the dashboard did not open" }
+          if (Select-String -Path $env:LOCALAPPDATA\DitooTray\ditoo_tray.log -Pattern "could not open|voice is unavailable") { throw "see the log" }
+          Stop-Process $app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DitooTray
+          path: |
+            installer/DitooTraySetup.exe
+            shots/

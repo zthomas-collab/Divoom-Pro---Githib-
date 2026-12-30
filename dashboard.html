@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ditoo</title>
+<style>
+:root {
+  --desk: #dfe5de; --paper: #f3f6f2; --ink: #17251f; --soft: #4b5d55; --line: #b9c5bc;
+  --case: #2c5a4c; --case-dark: #1d4035; --key: #eef2ea; --key-edge: #aebbb0;
+  --jarvis: #d08a4e; --jarvis-edge: #8f5524; --good: #1f7a4d; --bad: #a8321f; --warn-bg: #fbe9d3;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
+  --head: Bahnschrift, "DIN Alternate", "Segoe UI", sans-serif;
+  --body: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--desk); color: var(--ink); font: 15px/1.5 var(--body); }
+h1, h2 { font-family: var(--head); font-weight: 600; margin: 0; line-height: 1.2; }
+h1 { font-size: 24px; } h2 { font-size: 18px; }
+p { margin: 0; }
+button, select { font: inherit; color: inherit; }
+button:not(:disabled), select, summary { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--jarvis-edge); outline-offset: 2px; }
+.app { display: grid; grid-template-columns: 336px minmax(0, 1fr); height: 100vh; }
+
+/* left: the device, then what it is connected to */
+.side { padding: var(--s5); overflow-y: auto; }
+.device { background: var(--case); border-radius: 26px 26px 14px 14px; padding: var(--s5) var(--s5) var(--s4);
+  box-shadow: inset 0 -10px 0 var(--case-dark); }
+.bezel { background: #000; border-radius: 12px; padding: var(--s3); position: relative; }
+canvas { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated; }
+.bezel p { position: absolute; inset: 0; display: grid; place-content: center; text-align: center;
+  padding: var(--s5); color: #cfdad3; }
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); margin-top: var(--s4); }
+.key { background: var(--key); border: 0; border-radius: 7px; padding: var(--s2) var(--s1); font-family: var(--head);
+  color: var(--ink); box-shadow: 0 4px 0 var(--key-edge); }
+.key:active:not(:disabled), .key[aria-pressed=true] { transform: translateY(3px); box-shadow: 0 1px 0 var(--key-edge); }
+.key[aria-pressed=true] { background: #cfe3d3; }
+.talk { grid-column: 1 / -1; margin-top: var(--s2); background: var(--jarvis); box-shadow: 0 5px 0 var(--jarvis-edge); padding: var(--s3);
+  font-size: 18px; min-height: 72px; touch-action: none; user-select: none; position: relative; overflow: hidden; }
+.talk small { display: block; font: 13px var(--body); }
+.talk:active:not(:disabled), .talk.on { transform: translateY(4px); box-shadow: 0 1px 0 var(--jarvis-edge); background: var(--jarvis); }
+.talk:disabled { opacity: 1; background: #b9a998; box-shadow: 0 5px 0 #7d6d5c; }
+.talk i { position: absolute; left: 0; bottom: 0; height: 6px; width: 100%; background: var(--ink); transform: scaleX(0);
+  transform-origin: left; }
+
+.links { margin: var(--s5) 0 0; }
+.links > div { padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
+.links dt { font-family: var(--head); font-weight: 600; }
+.links dd { margin-bottom: 0; margin-left: 0; color: var(--soft); overflow-wrap: anywhere; }
+.links dd:not(.row) { margin-top: 0; }
+.links select { width: 100%; margin-top: var(--s1); }
+select, .plain { background: var(--paper); border: 1px solid #7f9186; border-radius: 5px; padding: 5px 10px; }
+.plain:hover:not(:disabled) { background: #fff; }
+.row { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); align-items: center; }
+.ok { color: var(--good) !important; } .bad { color: var(--bad) !important; }
+details { padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
+summary { font-family: var(--head); font-weight: 600; }
+details ul { list-style: none; margin: var(--s2) 0 0; padding: 0; max-height: 180px; overflow-y: auto; color: var(--soft); }
+details li { display: grid; grid-template-columns: 72px 1fr; font-variant-numeric: tabular-nums; }
+details label { display: flex; gap: var(--s2); margin-top: var(--s2); align-items: baseline; }
+
+/* right: the conversation */
+.main { background: var(--paper); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.top { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); align-items: center; padding: var(--s5) var(--s5) var(--s4); }
+.top h1 { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.log { flex: 1; overflow-y: auto; padding: 0 var(--s5) var(--s5); }
+.log > div { max-width: 68ch; margin-top: var(--s4); white-space: pre-wrap; overflow-wrap: anywhere; }
+.log .you { width: fit-content; background: #dcebe0; border-radius: 12px 12px 3px 12px; padding: var(--s2) var(--s3); margin-left: auto; }
+.log .note { color: var(--soft); }
+.setup { padding: 0 var(--s5) var(--s5); overflow-y: auto; }
+.setup ol { list-style: none; margin: var(--s4) 0 0; padding: 0; max-width: 60ch; }
+.setup li { display: grid; grid-template-columns: 32px 1fr; padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.setup li > b { font-family: var(--head); font-size: 18px; }
+.setup li p { color: var(--soft); }
+.error { margin: 0 var(--s5) var(--s4); color: var(--bad); }
+.ask { background: var(--warn-bg); border-top: 3px solid var(--jarvis); padding: var(--s4) var(--s5); }
+.ask h2 { overflow-wrap: anywhere; }
+.ask pre { font: 13px/1.5 Consolas, monospace; background: #fff; border: 1px solid #dcc3a2; border-radius: 5px; margin: var(--s3) 0;
+  padding: var(--s3); max-height: 34vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.primary { background: var(--case); color: #fff; border: 1px solid var(--case); border-radius: 5px; padding: 5px 14px; }
+.primary:hover:not(:disabled) { background: var(--case-dark); }
+button:disabled { cursor: default; } .plain:disabled, .primary:disabled, .key:disabled:not(.talk) { opacity: .6; }
+@media (max-width: 760px) {
+  .app { display: block; height: auto; } .side { padding-bottom: 0; } .device { max-width: 320px; margin: auto; }
+  .log { overflow: visible; } .ask { position: fixed; bottom: 0; left: 0; right: 0; } .ask pre { max-height: 24vh; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="device">
+      <div class="bezel"><canvas id="screen" width="16" height="16" role="img" aria-label="Ditoo screen"></canvas><p id="blank"></p></div>
+      <div class="keys" id="keys">
+        <button class="key" data-mode="meter">Meter</button>
+        <button class="key" data-mode="jarvis">Jarvis</button>
+        <button class="key" data-mode="clock">Clock</button>
+        <button class="key talk" id="talk"><span id="talkText">Hold to talk</span><small id="talkHint"></small><i id="level"></i></button>
+      </div>
+    </div>
+    <dl class="links">
+      <div><dt>Screen</dt><dd id="screenState"></dd><dd id="screenTest" role="status"></dd>
+        <dd class="row"><button class="plain" id="reconnect">Reconnect</button><button class="plain" id="testScreen">Test screen</button></dd></div>
+      <div><dt><label for="output">Speaker</label></dt><dd><select id="output"></select></dd><dd id="voiceTest" role="status"></dd>
+        <dd class="row"><button class="plain" id="testVoice">Test speaker</button></dd></div>
+      <div><dt><label for="input">Microphone</label></dt><dd><select id="input"></select></dd>
+        <dd class="row"><button class="plain" id="refresh">Look for devices</button><button class="plain" id="bluetooth">Bluetooth settings</button></dd></div>
+    </dl>
+    <details><summary>Connection history</summary><ul id="history"></ul></details>
+    <details><summary>Settings</summary>
+      <label>Meter shows <select id="window"><option value="session">5-hour usage</option><option value="week">weekly usage</option></select></label>
+      <label><input type="checkbox" id="hooks"> Jarvis reacts to Claude Code</label>
+      <label><input type="checkbox" id="startup"> Start with Windows</label>
+    </details>
+  </aside>
+  <main class="main">
+    <div class="top"><h1 id="title">Set up voice</h1>
+      <button class="plain" id="folder">Change folder</button><button class="plain" id="fresh">New conversation</button>
+      <button class="plain" id="stop">Stop</button></div>
+    <section class="setup" id="setup"><ol id="steps"></ol></section>
+    <section class="log" id="log" aria-live="polite" tabindex="0" aria-label="Conversation"></section>
+    <p class="error" id="error" role="alert"></p>
+    <section class="ask" id="ask" role="alertdialog" aria-labelledby="askTitle" hidden><h2 id="askTitle"></h2><pre id="askDetail" tabindex="0"></pre>
+      <div class="row"><button class="primary" id="allow">Allow once</button><button class="plain" id="deny">Don't allow</button></div></section>
+  </main>
+</div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const seen = {};
+// Run `draw` only when its data changed, so focus and open menus survive the polling
+function when(name, data, draw) {
+  const now = JSON.stringify(data);
+  if (seen[name] !== now) { seen[name] = now; draw(data); }
+}
+// All content is set as text: replies and commands must never become markup
+function make(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text != null) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+const api = () => window.pywebview.api;
+const isDitoo = n => /ditoo/i.test(n);
+
+function drawScreen(pixels) {
+  const c = $("screen").getContext("2d"), image = c.createImageData(16, 16);
+  for (let i = 0; i < 256; i++) image.data.set([...(pixels ? pixels[i] : [0, 0, 0]), 255], i * 4);
+  c.putImageData(image, 0, 0);
+}
+
+function drawDevices(kind, names, chosen) {
+  const ditoo = names.find(isDitoo), select = $(kind);
+  const auto = ditoo ? `Automatic: ${ditoo}` : names.length ? "Automatic: Windows default" : "Nothing connected";
+  const options = [["", auto], ...names.map(n => [n, n])];
+  if (chosen && !names.includes(chosen)) options.push([chosen, `${chosen} (not connected)`]);
+  select.replaceChildren(...options.map(([value, text]) => { const o = make("option", text); o.value = value; return o; }));
+  select.value = chosen;
+}
+
+function steps(s) {
+  const mic = s.devices.input, ditoo = mic.some(isDitoo) && s.devices.output.some(isDitoo);
+  const m = s.model;
+  return [
+    { name: "Connect the screen", done: s.connected, optional: true,
+      text: s.connected ? "Connected." : s.problem || "Looking for your Ditoo. Turn it on and close the Divoom phone app." },
+    { name: "Pair the sound", done: ditoo, optional: mic.length > 0, action: ["Open Bluetooth settings", "open_bluetooth"],
+      text: ditoo ? "Windows can use the Ditoo's speaker and microphone."
+        : "In Windows, add the Bluetooth device named DitooPro-audio, then press Look for devices." +
+          (mic.length ? " Until then, your PC's own microphone and speaker are used." : "") },
+    { name: "Download the speech model", done: m.ready, busy: m.busy, action: ["Download (480 MB)", "download_model"],
+      text: m.ready ? "Ready. Your speech is turned into text on this PC." : m.busy ? "Downloading 480 MB. This happens once."
+        : m.problem || "Turns your speech into text on this PC, so recordings never leave it." },
+    { name: "Choose a project folder", done: !!s.settings.folder, action: ["Choose folder", "pick_folder"],
+      text: s.settings.folder || "Claude works in this folder. Pick one you trust: its Claude Code settings are used." },
+  ];
+}
+
+function drawSteps(list) {
+  $("steps").replaceChildren(...list.map((step, i) => {
+    const li = make("li"), body = make("div");
+    li.append(make("b", step.done ? "✓" : i + 1, step.done ? "ok" : ""), body);
+    body.append(make("h2", step.name), make("p", step.text));
+    if (step.action && !step.done) {
+      const row = make("div", null, "row"), b = make("button", step.busy ? "Downloading..." : step.action[0], "plain");
+      b.disabled = !!step.busy;
+      b.onclick = () => api()[step.action[1]]();
+      row.append(b); body.append(row);
+    }
+    return li;
+  }));
+}
+
+const TALK = { idle: "Hold to talk", listening: "Listening", transcribing: "Writing it down", thinking: "Claude is working",
+  asking: "Needs your OK", speaking: "Hold to interrupt" };
+
+function draw(s) {
+  const v = s.voice || { state: "idle", messages: [], approval: null, error: "Voice couldn't start. The log has the details.", level: 0 };
+  const todo = steps(s), ready = !!s.voice && todo.every(t => t.done || t.optional);
+  when("pixels", s.connected ? s.pixels : null, drawScreen);
+  $("blank").textContent = !s.connected ? "Not connected" : s.pixels ? "" : s.settings.mode === "clock" ? "Showing the Ditoo's own clock" : s.status;
+  document.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === s.settings.mode));
+
+  $("screenState").textContent = s.connected ? "Connected" : s.problem || s.status;
+  $("screenState").className = s.connected ? "ok" : s.problem ? "bad" : "";
+  $("screenTest").textContent = s.test;
+  $("testScreen").disabled = !s.connected;
+  $("voiceTest").textContent = s.voiceTest;
+  for (const kind of ["input", "output"])
+    when(kind, [s.devices[kind], s.settings[kind]], ([names, chosen]) => drawDevices(kind, names, chosen));
+  when("history", s.history, list => $("history").replaceChildren(...list.map(([at, text]) => {
+    const li = make("li");
+    li.append(make("span", new Date(at * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })), make("span", text));
+    return li;
+  })));
+  when("window", s.settings.window, w => $("window").value = w);
+  when("hooks", s.hooks, h => $("hooks").checked = h);
+  when("startup", s.startup, h => $("startup").checked = h);
+
+  $("talk").disabled = !ready || !["idle", "listening", "speaking"].includes(v.state);
+  $("talk").classList.toggle("on", v.state === "listening");
+  $("talkText").textContent = TALK[v.state];
+  $("talkHint").textContent = !ready ? "Finish setup first" : v.state === "listening" ? "Let go when you're done"
+    : v.state === "idle" ? (s.hotkey ? `or hold ${s.hotkey}` : "Ctrl+Alt+J is used by another app") : "";
+  $("level").style.transform = `scaleX(${v.state === "listening" ? Math.min(1, v.level * 2) : 0})`;
+
+  $("setup").hidden = ready;
+  $("log").hidden = !ready;
+  $("title").textContent = ready ? s.settings.folder.split(/[\\/]/).filter(Boolean).pop() || s.settings.folder : "Set up voice";
+  $("title").title = s.settings.folder;
+  $("folder").hidden = !ready;
+  $("folder").disabled = v.state !== "idle";
+  $("fresh").hidden = !ready || !v.messages.length;
+  $("stop").hidden = v.state === "idle";
+  when("steps", todo, drawSteps);
+  when("messages", v.messages, list => {
+    $("log").replaceChildren(...(list.length ? list.map(m => make("div", m.text, m.who))
+      : [make("div", "Hold the key and say what you want, like “run the tests” or “what does this project do?”", "note")]));
+    $("log").scrollTop = $("log").scrollHeight;
+  });
+  $("error").textContent = v.error;
+  $("error").hidden = !v.error;
+  when("ask", v.approval, a => {
+    $("ask").hidden = !a;
+    if (!a) return;
+    $("askTitle").textContent = a.title + "?";
+    $("askDetail").textContent = a.detail;
+    $("askDetail").scrollTop = 0;
+    $("allow").dataset.id = $("deny").dataset.id = a.id;
+    // a click meant for the previous question must not answer this one
+    $("allow").disabled = true;
+    setTimeout(() => $("allow").disabled = false, 600);
+  });
+}
+
+for (const [id, method] of Object.entries({ reconnect: "reconnect", testScreen: "test_screen", testVoice: "test_voice",
+  refresh: "refresh_devices", bluetooth: "open_bluetooth", folder: "pick_folder", fresh: "new_conversation", stop: "stop" }))
+  $(id).onclick = () => api()[method]();
+document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => api().choose("mode", b.dataset.mode));
+for (const id of ["input", "output", "window"]) $(id).onchange = e => api().choose(id, e.target.value);
+$("hooks").onchange = () => api().toggle_hooks();
+$("startup").onchange = () => api().toggle_startup();
+$("allow").onclick = e => api().decide(+e.target.dataset.id, true);
+$("deny").onclick = e => api().decide(+e.target.dataset.id, false);
+
+const talk = $("talk");
+let held = false;
+const down = () => { if (!held && !talk.disabled) { held = true; api().talk_down(); } };
+const up = () => { if (held) { held = false; api().talk_up(); } };
+talk.onpointerdown = e => { if (e.button === 0) { talk.setPointerCapture(e.pointerId); down(); } };
+talk.onpointerup = talk.onpointercancel = talk.onlostpointercapture = up;
+talk.onkeydown = e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); down(); } };
+talk.onkeyup = e => { if (e.key === " " || e.key === "Enter") up(); };
+window.onblur = up;
+
+async function poll() {
+  try { draw(await api().state()); } catch (e) { console.error(e); }
+  setTimeout(poll, 200);
+}
+function start() { api().refresh_devices(); poll(); }
+window.pywebview && window.pywebview.api && window.pywebview.api.state ? start() : window.addEventListener("pywebviewready", start);
+</script>
+</body>
+</html>
