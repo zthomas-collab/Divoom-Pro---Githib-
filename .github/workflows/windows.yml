@@ -32,6 +32,7 @@ jobs:
           if ($r.speech -notmatch "(?i)run the tests") { throw "speech round trip failed" }
           if ($r.claude -notmatch "signed in") { throw "Claude Code was not reached" }
       - name: Open the dashboard in the packaged app
+        if: success() || failure()
         run: |
           New-Item -ItemType Directory -Force shots | Out-Null
           $app = Start-Process dist\DitooTray\DitooTray.exe -PassThru
